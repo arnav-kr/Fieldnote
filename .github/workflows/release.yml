@@ -39,6 +39,7 @@ jobs:
           "$signer" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out Fieldnote.apk app/build/outputs/apk/release/app-release-unsigned.apk
           "$signer" verify --verbose Fieldnote.apk
           sha256sum Fieldnote.apk > Fieldnote.apk.sha256
+          sha256sum --check --strict Fieldnote.apk.sha256
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
