@@ -1,0 +1,7 @@
+<resources>
+    <color name="fieldnote_sky">#DCEBC3</color>
+    <style name="FieldnoteTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowSplashScreenBackground">#F9FAF4</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/fieldnote</item>
+    </style>
+</resources>

@@ -1,0 +1,16 @@
+.gradle/
+.kotlin/
+**/build/
+local.properties
+__pycache__/
+.fieldnote-browser/
+*.local.json
+.idea/
+*.iml
+.env
+.env.*
+*.jks
+*.keystore
+*.p12
+*.apk
+*.aab
