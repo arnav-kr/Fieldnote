@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="168" viewBox="0 0 760 168" role="img" aria-label="Fieldnote">
-<rect width="760" height="168" rx="20" fill="#193a32"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="110" height="110" viewBox="39 29 110 110" role="img" aria-label="Fieldnote">
+
 <defs><clipPath id="tile"><rect x="39" y="29" width="110" height="110" rx="26"/></clipPath></defs>
 <g clip-path="url(#tile)"><rect x="39" y="29" width="110" height="110" fill="#eef1df"/><circle cx="107" cy="56" r="12" fill="#f4be63"/><path d="M30 99 Q69 60 102 83 T162 72 V150 H30Z" fill="#adc49e"/><path d="M30 104 Q68 118 102 89 T162 102 V150 H30Z" fill="#71977f"/><path d="M30 118 Q64 92 100 109 T162 102 V150 H30Z" fill="#416451"/></g>
-<text x="182" y="106" font-family="system-ui,sans-serif" font-size="67" font-weight="650" fill="#f3f4e9">Fieldnote</text></svg>
+</svg>

@@ -1,51 +1,49 @@
-![Fieldnote](docs/fieldnote.svg)
+<p align="center">
+  <img src="docs/fieldnote.svg" width="96" height="96" alt="Fieldnote logo">
+</p>
+<p align="center">
+  <img src="https://img.shields.io/badge/Android-14%2B-416451" alt="Android 14+">
+  <img src="https://img.shields.io/badge/Kotlin-Compose-7157a8" alt="Kotlin and Compose">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-416451" alt="AGPL-3.0 license"></a>
+</p>
 
-![Android 14+](https://img.shields.io/badge/Android-14%2B-416451) ![Kotlin](https://img.shields.io/badge/Kotlin-Compose-7157a8) [![License](https://img.shields.io/badge/license-AGPL--3.0-416451)](LICENSE)
+Fieldnote is a local-first Android app that combines app usage, movement, location and health records on one timeline. Just as a social feed uses past activity to choose what to show you next, Fieldnote uses your history to find patterns relevant to a goal you set. You can trace each finding back to the recorded events.
 
-Fieldnote puts app sessions, movement, places and health readings on one Android timeline. Set a goal, then ask questions like “What usually happens after I open YouTube at my desk?” Open a result to see the events behind it.
+## Running Locally
 
-## Features
+Open the project in Android Studio with JDK 17 and Android SDK 37. Connect an Android 14+ device and run the app, or install the debug build from the terminal.
 
-- Record app sessions and unlocks alongside optional location, motion and Health Connect data.
-- Replay a day, compare similar time windows and explore what happened after earlier choices.
-- Get a check-in during a long session. Inspect its evidence, correct it or mute the app.
-- Ask follow-up questions with a local model, or share selected sources with an MCP client.
-- Try the built-in example before connecting any personal data.
-
-## Run the app
-
-Open this directory in Android Studio or build with JDK 17, Android SDK 37 and the included wrapper.
-
-```powershell
-.\gradlew.bat assembleDebug testDebugUnitTest
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+```sh
+./gradlew :app:installDebug
 ```
 
-Choose **Explore an example evening** for an isolated walkthrough. Exit the example to use your own timeline. Under **Connections**, save a goal and session length, grant usage access and start monitoring. Location is optional. Monitoring shows an ongoing Android notification. Android controls how frequently location fixes arrive. Open **Connect Health Connect** to read available heart rate, step and sleep records. Source apps must have written those records first. Health permissions and OS background-read limits can affect freshness.
+On Windows, use `gradlew.bat`. Open **Connections**, set a goal, grant usage access and start monitoring.
 
-The first live monitor checks ongoing app sessions. Its supported conditions include session duration, movement, fresh heart-rate comparisons, evening goals, persistent app mutes and previous session feedback. It records each eligible decision. You can inspect a decision, correct it, or mute an app. Phone-only nudges use elapsed app time. Historical alternatives are examples from recorded evenings. They do not estimate a causal effect.
+## Integrations
 
-## Local AI with Ollama
+### Health Connect
 
-Install Ollama on the PC and download a local model that fits your GPU. With Ollama listening on its default loopback port, connect an authorized Android device and run:
+In **Connections**, select **Connect Health Connect** and grant read access to the records you want to include. Fieldnote reads sleep, steps and heart rate recorded by compatible apps and wearables.
 
-```powershell
+### Local AI with Ollama
+
+Run Ollama on your PC with a model installed. Connect the phone over USB, enable USB debugging and run:
+
+```sh
 adb reverse tcp:11434 tcp:11434
 ```
 
-Enter the exact installed model tag in **Connections → Local model**. The phone connects through the USB tunnel. The model can select a bounded sequence of timeline operations and stream an answer. With an empty model name, Chat uses built-in evidence summaries. The phone can keep monitoring while disconnected.
+Enter the installed model tag in **Connections → Local model**. Leave it blank to use built-in timeline summaries.
 
-## MCP
+### MCP client setup
 
-Create a client grant in **Connections → External AI access**. Select data sources, maximum history and location precision. The app copies a per-client token. Keep Fieldnote open for the bridge, then forward its loopback socket:
+In **Connections → External AI access**, create a grant for the client. Choose its sources, history window and location precision. Keep Fieldnote open and forward the bridge port:
 
-```powershell
+```sh
 adb forward tcp:43827 tcp:43827
 ```
 
-Configure a stdio-capable MCP client to run `python` with the absolute path of `desktop/mcp_server.py` as its argument and the copied token in the server environment variable `FIELDNOTE_TOKEN`. No Python package is required. Use a separate token per client. The phone checks it on every request. Revoking it takes effect on the next call. When multiple devices are connected, add `-s DEVICE_SERIAL` to adb commands.
-
-For a client that uses an `mcpServers` configuration:
+Set the script path and grant token in your client's configuration:
 
 ```json
 {
@@ -59,45 +57,30 @@ For a client that uses an `mcpServers` configuration:
 }
 ```
 
-## Google sources
+Revoke a client's grant in **Connections** to end its access.
 
-Import a My Activity JSON export or Maps Timeline JSON using the Android file picker. The importer supports timestamped Google activity entries, semantic segments, legacy timeline objects and location history arrays. Re-importing identical entries skips them.
+### Google My Activity and Maps Timeline
 
-The experimental browser connector runs on the PC. Click **Pair Google activity scraper**, set `FIELDNOTE_IMPORT_TOKEN` in the script environment to the copied token, and use the same port forward. Install Playwright and use Microsoft Edge (the default) or pass `--browser chrome` for Google Chrome, then run:
+Import either JSON export through the Android file picker. Fieldnote skips duplicate entries.
 
-```powershell
+For periodic My Activity imports, choose **Pair Google activity scraper** and set the copied token as `FIELDNOTE_IMPORT_TOKEN` on your PC. Keep Fieldnote open, then run:
+
+```sh
+adb forward tcp:43827 tcp:43827
 python -m pip install playwright
 python desktop/scrape_activity.py
 ```
 
-Sign in interactively in its dedicated browser profile. The connector periodically scans visible timestamped activity cards, reports counts, and sends each entry to the phone for deduplication. Google can change page markup. Zero recognized entries produces a visible diagnostic. The connector token grants ingestion only. Use **Disconnect Google scraper** to revoke it.
+Sign in when Edge opens, or pass `--browser chrome` to use Chrome. Choose **Disconnect Google scraper** to revoke access.
 
-## Verification
-
-`testDebugUnitTest` covers movement, stale readings, delayed corrections during replay, app-specific feedback, matched comparisons across days and historical alternatives. On a fresh emulator with the debug app installed and the welcome screen open, `python qa/smoke.py emulator-PORT` exercises onboarding, evidence navigation, timeline, local chat and isolation of sample data.
-
-
-
-
-## Build and release
-
-On Linux or macOS, run the same tasks as CI with:
+## Build and test
 
 ```sh
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-On Windows, use `gradlew.bat`. Branch builds and pull requests run unit tests, Android Lint and a debug build. The debug APK is available in the workflow artifacts.
-
-A version tag such as `v0.1.0` runs the checks again, signs the release APK and publishes it to GitHub Releases with a SHA-256 checksum. The tag sets the version name and the release workflow run number sets the version code. Configure these GitHub Actions secrets before the first release:
-
-| Secret | Value |
-| --- | --- |
-| `ANDROID_KEYSTORE_BASE64` | Base64-encoded Android release keystore |
-| `ANDROID_STORE_PASSWORD` | Keystore password |
-| `ANDROID_KEY_ALIAS` | Signing key alias |
-| `ANDROID_KEY_PASSWORD` | Signing key password |
+Branch builds and pull requests run unit tests, lint and a debug build. Download the debug APK from the workflow artifacts. For a UI smoke test, open the welcome screen on a fresh emulator and run `python qa/smoke.py emulator-PORT` with its serial.
 
 ## License
 
-Fieldnote is licensed under the [GNU Affero General Public License v3.0](LICENSE).
+[GNU Affero General Public License v3.0](LICENSE)
