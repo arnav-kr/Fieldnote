@@ -22,7 +22,7 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
       - run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37' 'build-tools;37.0.0'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.0' 'build-tools;37.0.0'
       - run: ./gradlew :app:assembleRelease -PfieldnoteVersion="${GITHUB_REF_NAME#v}" -PfieldnoteCode="$GITHUB_RUN_NUMBER"
       - name: Sign and verify APK
         env:
