@@ -1,0 +1,131 @@
+package dev.fieldnote
+
+import android.annotation.SuppressLint
+import android.graphics.Color as AndroidColor
+import android.os.Build
+import android.webkit.*
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlin.math.*
+import kotlinx.coroutines.*
+
+/** Maps journal events onto the same chapter schema used by the approved replay. */
+private fun replayData(rows:List<Event>,day:LocalDate):Pair<JSONArray,JSONArray>{
+    val window=dayWindow(day,ZoneId.systemDefault(),System.currentTimeMillis())
+    val events=rows.filter { it.start<=window.end && it.end>=window.start }.sortedBy {it.start}
+    val chapters=events.filter {it.source in setOf("app","google","location","maps","steps","heart","sleep","orientation")}
+        .groupBy { ((it.start-window.start).coerceAtLeast(0)/MIN).toInt() }
+    val fixes=events.filter {it.source in setOf("location","maps")}.mapNotNull {e->
+        val parts=e.detail.removePrefix("geo:").replace("°","").substringBefore(" ±").split(',')
+        val lat=parts.getOrNull(0)?.trim()?.toDoubleOrNull()?:return@mapNotNull null
+        val lon=parts.getOrNull(1)?.trim()?.toDoubleOrNull()?:return@mapNotNull null
+        Triple(e.start,lat,lon)
+    }
+    fun visitKey(e:Event):Pair<Int,Int>?{
+        if(e.title !in setOf("Location fix","Maps visit")) return null
+        val parts=e.detail.removePrefix("geo:").replace("°","").substringBefore(" ±").split(',')
+        val lat=parts.getOrNull(0)?.trim()?.toDoubleOrNull()?:return null
+        val lon=parts.getOrNull(1)?.trim()?.toDoubleOrNull()?:return null
+        return (lat*800).roundToInt() to (lon*800).roundToInt()
+    }
+    val familiar=rows.mapNotNull { e->visitKey(e)?.let {it to date(e.start)} }.groupBy({it.first},{it.second})
+        .filterValues {it.distinct().size>=2}.keys.sortedWith(compareBy({it.first},{it.second}))
+    val minLat=fixes.minOfOrNull {it.second}?:0.0;val maxLat=fixes.maxOfOrNull {it.second}?:0.0
+    val minLon=fixes.minOfOrNull {it.third}?:0.0;val maxLon=fixes.maxOfOrNull {it.third}?:0.0
+    val lonScale=cos(Math.toRadians((minLat+maxLat)/2)).coerceAtLeast(.01)
+    val scale=min(245/max((maxLon-minLon)*lonScale,.0001),85/max(maxLat-minLat,.0001))
+    val timeline=JSONArray();val steps=JSONArray()
+    val stepRecords=events.filter{it.source=="steps"}.sortedBy{it.end}
+    var stepIndex=0
+    var stepTotal=0.0
+    val latest=mutableMapOf<String,Event>()
+    var latestLocation:Event?=null
+    var fixIndex=0
+    chapters.forEach { (minute,batch)->
+        val time=batch.maxOf {it.start}
+        for(e in batch){
+            latest[e.source]=e
+            if(e.source=="maps"||e.source=="location")latestLocation=e
+        }
+        while(fixIndex<fixes.size && fixes[fixIndex].first<=time)fixIndex++
+        val fix=fixes.getOrNull(fixIndex-1)
+        val location=latestLocation
+        val activity=listOfNotNull(latest["app"],latest["google"]).filter{time in it.start..max(it.end,it.start+MIN)}.maxByOrNull{it.start}
+        val pulse=latest["heart"]?.takeIf{time-it.start<=5*MIN}
+        while(stepIndex<stepRecords.size && stepRecords[stepIndex].end<=time)stepTotal+=stepRecords[stepIndex++].value
+        val label=when {
+            batch.any{it.source=="sleep"}->"Recorded rest"
+            location?.title in setOf("Journey","In motion","Route point") && activity!=null->"Phone time on the move"
+            batch.any{it.source=="location"||it.source=="maps"}->"A change of place"
+            batch.any{it.source=="google" && it.title.startsWith("Searched",true)}->"Looking something up"
+            batch.any{it.source=="google" && it.title.startsWith("Watched",true)}->"Watching a video"
+            activity!=null->"Time on your phone"
+            batch.any{it.source=="steps"}->"Movement check"
+            batch.any{it.source=="heart"}->"Heart-rate reading"
+            else->"Phone position"
+        }
+        val row=JSONArray().put(minute).put(location?.let { e->
+                val index=familiar.indexOf(visitKey(e))
+                when {index>=0 -> "Frequent place "+(index+1)
+                    e.title in setOf("Location fix","Route point","In motion","Maps visit")->""
+                    else->momentLabel(e)}
+            }.orEmpty())
+            .put(label).put(when(location?.title){"Route point"->"Moving";"In motion"->if(location.value in 0.8..2.1)"Walking" else "Moving";else->""}).put(latest["orientation"]?.takeIf {time-it.start in 0..5*MIN}?.title.orEmpty())
+            .put(activity?.let(::momentLabel)?:"No phone reading").put(activity?.let {observationSource(it.source)}.orEmpty())
+            .put(pulse?.value?.roundToInt()?:JSONObject.NULL)
+            .put(fix?.let { 180+(it.third-(minLon+maxLon)/2)*lonScale*scale }?:JSONObject.NULL)
+            .put(fix?.let { 120-(it.second-(minLat+maxLat)/2)*scale }?:JSONObject.NULL)
+        timeline.put(row);steps.put(if(stepIndex==0)JSONObject.NULL else stepTotal.roundToInt())
+    }
+    return timeline to steps
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable internal fun ReplayPage(rows:List<Event>,day:LocalDate,demo:Boolean,back:()->Unit){
+    val c=LocalContext.current
+    val data=remember(day,demo){replayData(rows,day)}
+    if(data.first.length()==0){
+        Column{FieldBack(back);Heading("Your day in a nutshell");EmptyNote("Your replay starts here","Recorded moments will appear together on one timeline.")}
+        return
+    }
+    val document=remember(data){
+        fun asset(name:String)=c.assets.open("replay/$name").bufferedReader().use{it.readText()}
+        val css=asset("replay.css")+asset("controls.css")
+        val json=android.util.Base64.encodeToString(("["+data.first+","+data.second+"]").toByteArray(),android.util.Base64.NO_WRAP)
+        asset("replay.html").substringBefore("<link rel=")+
+            "<style>$css</style><main></main><script>const [episodes,stepSamples]=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob('$json'),c=>c.charCodeAt(0))));window.dayCaption='${day.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM"))} · "+(if(demo)"Sample history" else "Your timeline")+"';</script><script>"+asset("replay.js")+"</script></html>"
+    }
+    var titles by remember(data){mutableStateOf("")}
+    LaunchedEffect(data){
+        val provider=c.provider()
+        if(provider !in setOf(Provider.DEVICE,Provider.OLLAMA))return@LaunchedEffect
+        val categories=(0 until data.first.length()).map{data.first.getJSONArray(it).getString(2)}.distinct()
+        val messages=JSONArray().put(JSONObject().put("role","system").put("content","Give each observed activity category a natural short replay chapter title. Preserve its meaning. No inferred purpose, mood, destination or diagnosis. Return a JSON object mapping each input phrase to a title of at most five words."))
+            .put(JSONObject().put("role","user").put("content",JSONArray(categories).toString()))
+        val result=withContext(Dispatchers.IO){runCatching{JSONObject(modelReply(c,provider,c.prefs().getString("model","").orEmpty(),messages,true) {})}.getOrNull()}
+        if(result!=null){
+            val valid=JSONObject()
+            categories.forEach{key->val value=result.optString(key).trim();if(value.length in 2..44 && value.all{it.isLetterOrDigit()||it in " -’'"})valid.put(key,value)}
+            titles=valid.toString()
+        }
+    }
+    val goBack by rememberUpdatedState(back)
+    AndroidView(modifier=Modifier.fillMaxSize(),factory={context->
+        WebView(context).apply {
+            setBackgroundColor(AndroidColor.rgb(9,9,9))
+            settings.javaScriptEnabled=true;settings.allowFileAccess=false;settings.allowContentAccess=false;settings.blockNetworkLoads=true
+            webViewClient=object:WebViewClient(){
+                override fun onPageFinished(view:WebView,url:String){if(titles.isNotEmpty())view.evaluateJavascript("window.nameChapters?.("+titles+")",null)}
+                override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean{if(request.isForMainFrame && request.url.path=="/sample-week.html")goBack();return true}
+            }
+        }
+    },onRelease={it.stopLoading();it.destroy()},update={if(it.tag!==document){it.tag=document;it.loadDataWithBaseURL("https://fieldnote.invalid/",document,"text/html","utf-8",null)}else if(titles.isNotEmpty())it.evaluateJavascript("window.nameChapters?.("+titles+")",null)})
+}

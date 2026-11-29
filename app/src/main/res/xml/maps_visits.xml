@@ -1,0 +1,5 @@
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowContentChanged|typeWindowStateChanged|typeViewScrolled"
+    android:packageNames="com.google.android.apps.maps" android:accessibilityFeedbackType="feedbackGeneric"
+    android:canRetrieveWindowContent="true" android:notificationTimeout="800"
+    android:description="@string/timeline_reader_description" />

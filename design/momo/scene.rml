@@ -1,0 +1,73 @@
+<Rive version="1" kind="fragment">
+  <ViewModel name="Companion" id="0:40" defaultInstanceId="0:41">
+    <ViewModelPropertyNumber name="mode" id="0:42"/>
+    <ViewModelPropertyNumber name="gaze" id="0:43"/>
+    <ViewModelInstance name="Default" exports="true" id="0:41">
+      <ViewModelInstanceNumber viewModelPropertyId="0:42" propertyValue="0"/>
+      <ViewModelInstanceNumber viewModelPropertyId="0:43" propertyValue="0"/>
+    </ViewModelInstance>
+  </ViewModel>
+  <Artboard width="240" height="240" name="Momo" id="0:1" styleId="0:2" viewModelId="0:40" defaultStateMachineId="0:20">
+    <LayoutComponentStyle id="0:2" name="Stage"/>
+    <Fill name="Paper"><SolidColor colorValue="FFFFFCF6"/></Fill>
+    <Shape x="119" y="127" name="Touch target" id="0:3"><Ellipse width="179" height="171"/><Fill><SolidColor colorValue="00000000"/></Fill></Shape>
+    <Node x="120" y="193" name="Squash from base" id="0:4">
+      <Node y="-71" name="Face" id="0:44">
+        <Node x="-25" id="0:5" name="Left eye">
+          <Node name="Gaze left"><DataBindContext sourcePathIds="0:40-0:43" propertyKey="13"/><Shape y="1"><Ellipse width="23" height="27"/><Fill><SolidColor colorValue="FF342D50"/></Fill></Shape></Node>
+          <Shape><Ellipse width="32" height="35"/><Fill><SolidColor colorValue="FFFFFCF6"/></Fill></Shape>
+        </Node>
+        <Node x="20" y="-2" id="0:6" name="Right eye">
+          <Node name="Gaze right"><DataBindContext sourcePathIds="0:40-0:43" propertyKey="13"/><Shape y="1"><Ellipse width="23" height="27"/><Fill><SolidColor colorValue="FF342D50"/></Fill></Shape></Node>
+          <Shape><Ellipse width="32" height="35"/><Fill><SolidColor colorValue="FFFFFCF6"/></Fill></Shape>
+        </Node>
+        <Shape x="20" y="-1" opacity="0" id="0:7" name="Wink"><PointsPath><CubicDetachedVertex x="-11" y="1" outRotation="-1" outDistance="9"/><CubicDetachedVertex x="11" y="0" inRotation="-2.35" inDistance="9"/></PointsPath><Stroke thickness="4.8"><SolidColor colorValue="FF342D50"/></Stroke></Shape>
+        <Shape x="-2" y="22" name="Smile"><PointsPath isClosed="true"><CubicDetachedVertex x="-8" y="-1" outRotation=".3" outDistance="4"/><CubicDetachedVertex x="8" y="-2" inRotation="2.72" inDistance="5" outRotation="1.55" outDistance="7"/><CubicDetachedVertex x="0" y="6" inRotation="0" inDistance="4" outRotation="3.14" outDistance="5"/></PointsPath><Fill><SolidColor colorValue="FF342D50"/></Fill></Shape>
+      </Node>
+      <Shape name="Lilac curl"><PointsPath isClosed="true">
+        <CubicDetachedVertex x="-82" y="-57" inRotation="1.57" inDistance="37" outRotation="-1.57" outDistance="44"/>
+        <CubicDetachedVertex x="-37" y="-126" inRotation="2.94" inDistance="19" outRotation="-.17" outDistance="17"/>
+        <CubicDetachedVertex x="-5" y="-125" inRotation="2.90" inDistance="14" outRotation="-.30" outDistance="20"/>
+        <CubicDetachedVertex x="36" y="-153" inRotation="3.1" inDistance="19" outRotation="-.04" outDistance="21"/>
+        <CubicDetachedVertex x="54" y="-123" inRotation="-1.32" inDistance="15" outRotation=".62" outDistance="21"/>
+        <CubicDetachedVertex x="83" y="-60" inRotation="-1.57" inDistance="23" outRotation="1.57" outDistance="41"/>
+        <CubicDetachedVertex x="1" y="1" inRotation="0" inDistance="56" outRotation="3.14" outDistance="48"/>
+      </PointsPath><Fill><SolidColor colorValue="FFB5A1ED"/></Fill></Shape>
+    </Node>
+    <StateMachine id="0:20" name="Momo"><StateMachineTrigger id="0:21" name="Say hello"/>
+      <StateMachineListenerSingle targetId="0:3" listenerTypeValue="click"><ListenerTriggerChange inputId="0:21"/></StateMachineListenerSingle>
+      <StateMachineLayer name="Expression"><EntryState><StateTransition stateToId="0:22"/></EntryState>
+        <AnimationState x="200" id="0:22" animationId="0:30"><StateTransition stateToId="0:23" duration="65"><TransitionTriggerCondition inputId="0:21"/></StateTransition></AnimationState>
+        <AnimationState x="420" id="0:23" animationId="0:31"><StateTransition stateToId="0:22" enableExitTime="true" exitTimeIsPercetange="true" exitTime="100" duration="140"/></AnimationState>
+      </StateMachineLayer>
+      <StateMachineLayer name="Attention">
+        <EntryState><StateTransition stateToId="0:50"/></EntryState>
+        <AnyState x="50" y="-180">
+          <StateTransition stateToId="0:50" duration="190"><TransitionViewModelCondition><TransitionPropertyViewModelComparator><BindablePropertyNumber><DataBindContext sourcePathIds="0:40-0:42" propertyKey="636"/></BindablePropertyNumber></TransitionPropertyViewModelComparator><TransitionValueNumberComparator value="0"/></TransitionViewModelCondition></StateTransition>
+          <StateTransition stateToId="0:51" duration="180"><TransitionViewModelCondition><TransitionPropertyViewModelComparator><BindablePropertyNumber><DataBindContext sourcePathIds="0:40-0:42" propertyKey="636"/></BindablePropertyNumber></TransitionPropertyViewModelComparator><TransitionValueNumberComparator value="1"/></TransitionViewModelCondition></StateTransition>
+          <StateTransition stateToId="0:52" duration="210"><TransitionViewModelCondition><TransitionPropertyViewModelComparator><BindablePropertyNumber><DataBindContext sourcePathIds="0:40-0:42" propertyKey="636"/></BindablePropertyNumber></TransitionPropertyViewModelComparator><TransitionValueNumberComparator value="2"/></TransitionViewModelCondition></StateTransition>
+          <StateTransition stateToId="0:53" duration="90"><TransitionViewModelCondition><TransitionPropertyViewModelComparator><BindablePropertyNumber><DataBindContext sourcePathIds="0:40-0:42" propertyKey="636"/></BindablePropertyNumber></TransitionPropertyViewModelComparator><TransitionValueNumberComparator value="3"/></TransitionViewModelCondition></StateTransition>
+        </AnyState>
+        <AnimationState x="200" id="0:50" animationId="0:60"/>
+        <AnimationState x="370" id="0:51" animationId="0:61"/>
+        <AnimationState x="540" id="0:52" animationId="0:62"/>
+        <AnimationState x="710" id="0:53" animationId="0:63"/>
+      </StateMachineLayer>
+    </StateMachine>
+    <LinearAnimation name="At rest" id="0:60" duration="1" fps="60"><KeyedObject objectId="0:44"><KeyedProperty propertyKey="13"><KeyFrameDouble value="0"/></KeyedProperty><KeyedProperty propertyKey="14"><KeyFrameDouble value="-71"/></KeyedProperty><KeyedProperty propertyKey="15"><KeyFrameDouble value="0"/></KeyedProperty></KeyedObject></LinearAnimation>
+    <LinearAnimation name="Looking back" id="0:61" duration="1" fps="60"><KeyedObject objectId="0:44"><KeyedProperty propertyKey="13"><KeyFrameDouble value="-9"/></KeyedProperty><KeyedProperty propertyKey="14"><KeyFrameDouble value="-79"/></KeyedProperty><KeyedProperty propertyKey="15"><KeyFrameDouble value="-.085"/></KeyedProperty></KeyedObject></LinearAnimation>
+    <LinearAnimation name="Noticed something" id="0:62" duration="1" fps="60"><KeyedObject objectId="0:44"><KeyedProperty propertyKey="13"><KeyFrameDouble value="12"/></KeyedProperty><KeyedProperty propertyKey="14"><KeyFrameDouble value="-75"/></KeyedProperty><KeyedProperty propertyKey="15"><KeyFrameDouble value=".12"/></KeyedProperty></KeyedObject></LinearAnimation>
+    <LinearAnimation name="Understood" id="0:63" duration="33" fps="60"><KeyedObject objectId="0:44"><KeyedProperty propertyKey="13"><KeyFrameDouble value="0"/></KeyedProperty><KeyedProperty propertyKey="14"><KeyFrameDouble value="-71" interpolationType="cubic"><CubicEaseInterpolator x1=".33" y1="0" x2=".4" y2="1"/></KeyFrameDouble><KeyFrameDouble frame="12" value="-59" interpolationType="cubic"><CubicEaseInterpolator x1=".3" y1="0" x2=".3" y2="1"/></KeyFrameDouble><KeyFrameDouble frame="32" value="-71"/></KeyedProperty><KeyedProperty propertyKey="15"><KeyFrameDouble value="0"/></KeyedProperty></KeyedObject></LinearAnimation>
+    <LinearAnimation id="0:30" name="Blink" duration="188" fps="60" loopValue="loop">
+      <KeyedObject objectId="0:5"><KeyedProperty propertyKey="17"><KeyFrameDouble value="1"/><KeyFrameDouble frame="104" value="1" interpolationType="linear"/><KeyFrameDouble frame="108" value=".12" interpolationType="linear"/><KeyFrameDouble frame="114" value="1"/></KeyedProperty></KeyedObject>
+      <KeyedObject objectId="0:6"><KeyedProperty propertyKey="17"><KeyFrameDouble value="1"/><KeyFrameDouble frame="105" value="1" interpolationType="linear"/><KeyFrameDouble frame="109" value=".12" interpolationType="linear"/><KeyFrameDouble frame="115" value="1"/></KeyedProperty><KeyedProperty propertyKey="18"><KeyFrameDouble value="1"/></KeyedProperty></KeyedObject>
+      <KeyedObject objectId="0:4"><KeyedProperty propertyKey="17"><KeyFrameDouble value="1"/></KeyedProperty><KeyedProperty propertyKey="15"><KeyFrameDouble value="0"/></KeyedProperty></KeyedObject>
+      <KeyedObject objectId="0:7"><KeyedProperty propertyKey="18"><KeyFrameDouble value="0"/></KeyedProperty></KeyedObject>
+    </LinearAnimation>
+    <LinearAnimation id="0:31" name="Hello wink" duration="54" fps="60">
+      <KeyedObject objectId="0:4"><KeyedProperty propertyKey="17"><KeyFrameDouble value="1" interpolationType="linear"/><KeyFrameDouble frame="7" value=".91" interpolationType="cubic"><CubicEaseInterpolator x1=".19" y1=".1" x2=".25" y2="1"/></KeyFrameDouble><KeyFrameDouble frame="18" value="1.035" interpolationType="linear"/><KeyFrameDouble frame="26" value="1"/></KeyedProperty><KeyedProperty propertyKey="15"><KeyFrameDouble value="0" interpolationType="cubic"><CubicEaseInterpolator x1=".3" y1="0" x2=".25" y2="1"/></KeyFrameDouble><KeyFrameDouble frame="20" value="-.095"/></KeyedProperty></KeyedObject>
+      <KeyedObject objectId="0:6"><KeyedProperty propertyKey="17"><KeyFrameDouble value="1" interpolationType="linear"/><KeyFrameDouble frame="9" value=".1"/></KeyedProperty><KeyedProperty propertyKey="18"><KeyFrameDouble value="1"/><KeyFrameDouble frame="9" value="0"/></KeyedProperty></KeyedObject>
+      <KeyedObject objectId="0:7"><KeyedProperty propertyKey="18"><KeyFrameDouble value="0"/><KeyFrameDouble frame="9" value="1"/></KeyedProperty></KeyedObject>
+    </LinearAnimation>
+  </Artboard>
+</Rive>

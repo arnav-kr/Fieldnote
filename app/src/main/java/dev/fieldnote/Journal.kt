@@ -42,7 +42,7 @@ data class Event(
             .put("detail", detail)
 }
 
-class Journal(context: Context) : SQLiteOpenHelper(context, "fieldnote.db", null, 2) {
+class Journal(context: Context, databaseName: String = "fieldnote.db") : SQLiteOpenHelper(context, databaseName, null, 3) {
     companion object {
         @Volatile private var instance: Journal? = null
 
@@ -57,6 +57,7 @@ class Journal(context: Context) : SQLiteOpenHelper(context, "fieldnote.db", null
         db.execSQL(
             "CREATE TABLE event(id INTEGER PRIMARY KEY, source TEXT, start INTEGER, end INTEGER, title TEXT, value REAL, detail TEXT, seen INTEGER, UNIQUE(source,start,end,title,detail))"
         )
+        createSourceState(db)
         db.execSQL("CREATE INDEX event_time ON event(start,end)")
         db.execSQL(
             "CREATE TABLE chat(id INTEGER PRIMARY KEY, role TEXT, body TEXT, evidence TEXT, analysis TEXT)"
@@ -64,7 +65,37 @@ class Journal(context: Context) : SQLiteOpenHelper(context, "fieldnote.db", null
     }
 
     override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
+        if (old < 3) createSourceState(db)
         if (old < 2) db.execSQL("ALTER TABLE chat ADD COLUMN analysis TEXT")
+    }
+
+    private fun createSourceState(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS source_state(source TEXT PRIMARY KEY, last_read INTEGER NOT NULL, latest_event INTEGER NOT NULL)")
+    }
+
+    fun recordRead(source: String, latest: Long, readAt: Long = System.currentTimeMillis()) {
+        writableDatabase.execSQL(
+            "INSERT INTO source_state(source,last_read,latest_event) VALUES(?,?,?) " +
+                "ON CONFLICT(source) DO UPDATE SET last_read=MAX(last_read,excluded.last_read), latest_event=MAX(latest_event,excluded.latest_event)",
+            arrayOf<Any>(source, readAt, latest)
+        )
+    }
+
+    fun lastRead(source: String): Pair<Long,Long>? =
+        readableDatabase.rawQuery("SELECT last_read, latest_event FROM source_state WHERE source=?", arrayOf(source)).use {
+            if (it.moveToFirst()) it.getLong(0) to it.getLong(1) else null
+        }
+
+    fun addObservation(connector: String, event: Event) {
+        val database = writableDatabase
+        database.beginTransaction()
+        try {
+            add(event)
+            recordRead(connector, event.end)
+            database.setTransactionSuccessful()
+        } finally {
+            database.endTransaction()
+        }
     }
 
     fun add(e: Event) =
@@ -185,6 +216,7 @@ fun investigate(
     term: String = "",
     source: String = "",
     anchor: Long = to,
+    selectedId: Long? = null,
 ): JSONObject {
     require(op in operations && from <= to)
     val visible =
@@ -253,7 +285,8 @@ fun investigate(
             result.put("second_half", JSONArray(daily(found.filter { it.start >= split })))
         }
         "trace_sequence" -> {
-            val focus = found.minByOrNull { kotlin.math.abs(it.start - anchor) }
+            val focus = selectedId?.let { id -> found.firstOrNull { it.id == id } }
+                ?: found.minByOrNull { kotlin.math.abs(it.start - anchor) }
             evidence =
                 if (focus == null) emptyList()
                 else

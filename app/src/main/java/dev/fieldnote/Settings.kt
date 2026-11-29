@@ -23,6 +23,10 @@ fun ConnectionsScreen(
     refresh: () -> Unit,
     example: () -> Unit,
     inform: (String) -> Unit,
+    firstUse: Boolean = false,
+    leaveSetup: () -> Unit = {},
+    leaveSettings: () -> Unit = {},
+    onReady: () -> Unit = {},
 ) {
     val c = LocalContext.current
     val p = c.prefs()
@@ -33,19 +37,37 @@ fun ConnectionsScreen(
         )
     }
     var minutes by remember { mutableStateOf(p.getInt("minutes", 25).toString()) }
-    var model by remember { mutableStateOf(p.getString("model", "").orEmpty()) }
-    var running by remember { mutableStateOf(p.getBoolean("running", false)) }
-    var dynamic by remember { mutableStateOf(p.getBoolean("dynamic", false)) }
+    var running by remember { mutableStateOf(Collector.active) }
+
     var share by remember { mutableStateOf(setOf("app")) }
     var days by remember { mutableStateOf("7") }
     var precise by remember { mutableStateOf(false) }
     var tokens by remember {
         mutableStateOf(JSONObject(p.getString("grants", "{}")!!).keys().asSequence().toList())
     }
+    var places by remember { mutableStateOf(c.placesEnabled()) }
+    var lastPlaceFix by remember { mutableLongStateOf(p.getLong("lastPlaceFix", 0)) }
+    fun setPlaces(enabled: Boolean) {
+        p.edit().putBoolean("livePlaces", enabled).apply()
+        places = enabled
+        if (running) c.startForegroundService(Intent(c, Collector::class.java))
+    }
+    var returnedSource by remember {mutableStateOf("")}
+    var receipt by remember {mutableIntStateOf(0)}
+    var sourceUnavailable by remember {mutableStateOf(false)}
+    val placePermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        val allowed = c.allowed(Manifest.permission.ACCESS_COARSE_LOCATION)
+        setPlaces(allowed);returnedSource="Movement";receipt++
+        if (!allowed) inform("Places are off. Other sources still work.")
+    }
     var granted by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
         while (true) {
+            places = c.placesEnabled()
+            lastPlaceFix = withContext(Dispatchers.IO) {
+                Journal.get(c).lastRead("phone_location")?.second ?: p.getLong("lastPlaceFix", 0)
+            }
             granted =
                 c.getSystemService(AppOpsManager::class.java)
                     .unsafeCheckOpNoThrow(
@@ -53,9 +75,7 @@ fun ConnectionsScreen(
                         Process.myUid(),
                         c.packageName,
                     ) == AppOpsManager.MODE_ALLOWED
-            running =
-                p.getBoolean("running", false) &&
-                    System.currentTimeMillis() - p.getLong("tick", 0) < 60 * MIN
+            running = Collector.active
             error =
                 listOfNotNull(p.getString("error", null), p.getString("healthError", null))
                     .joinToString("\n")
@@ -66,7 +86,6 @@ fun ConnectionsScreen(
         p.edit()
             .putString("goal", goal.trim())
             .putInt("minutes", minutes.toIntOrNull()?.coerceIn(1, 180) ?: 25)
-            .putString("model", model.trim())
             .apply()
     }
     fun start() {
@@ -74,6 +93,7 @@ fun ConnectionsScreen(
         runCatching {
                 c.startForegroundService(Intent(c, Collector::class.java))
                 running = true
+                if (firstUse) onReady()
             }
             .onFailure { inform(it.message ?: "Monitoring unavailable") }
     }
@@ -81,10 +101,33 @@ fun ConnectionsScreen(
         rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
             start()
         }
+    val phonePerms=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()){
+        granted=c.getSystemService(AppOpsManager::class.java).unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS,Process.myUid(),c.packageName)==AppOpsManager.MODE_ALLOWED
+        returnedSource="Phone activity";receipt++
+    }
     val healthPerms =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            returnedSource="Health";receipt++
             Health.pull(c)
         }
+    var linkedTimeline by remember { mutableStateOf(p.getString("timelineDocument",null)) }
+    val linkTimeline=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+        if(uri!=null) scope.launch {
+            val previous=linkedTimeline
+            val result=withContext(Dispatchers.IO){runCatching{
+                c.contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                TimelineDocument.refresh(c,uri)
+            }}
+            result.onSuccess {
+                linkedTimeline=uri.toString()
+                if(previous!=null && previous!=linkedTimeline) runCatching{c.contentResolver.releasePersistableUriPermission(android.net.Uri.parse(previous),Intent.FLAG_GRANT_READ_URI_PERMISSION)}
+                refresh();inform("Added $it Timeline moments")
+            }.onFailure {
+                if(uri.toString()!=previous)runCatching{c.contentResolver.releasePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)}
+                inform(it.localizedMessage?:"Could not read this Timeline")
+            }
+        }
+    }
     val file =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null)
@@ -108,29 +151,55 @@ fun ConnectionsScreen(
                     refresh()
                 }
         }
+    if(firstUse){
+        SetupFlow(granted,Health.permissions.any{c.allowed(it)},places,returnedSource,receipt,sourceUnavailable,access={source,records->
+            sourceUnavailable=false
+            runCatching {
+                when(source){
+                    "Phone activity"->phonePerms.launch(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                    "Health"->healthPerms.launch(records.toTypedArray())
+                    else->placePermissions.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION,Manifest.permission.ACCESS_FINE_LOCATION))
+                }
+            }.onFailure{sourceUnavailable=true;returnedSource=source;receipt++}
+        },finish={chosen->goal=chosen;save();if(granted||places)monitorPerms.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))else onReady()},exit=leaveSetup)
+        return
+    }
+    var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var trail by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var group by androidx.compose.runtime.saveable.rememberSaveable {mutableStateOf("")}
+    fun navigate(next:String){trail=ArrayList(trail+section);section=next}
+    fun previous(){section=trail.lastOrNull().orEmpty();trail=ArrayList(trail.dropLast(1))}
+    androidx.activity.compose.BackHandler(!firstUse && section.isNotEmpty()) { previous() }
+
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Connections", style = MaterialTheme.typography.headlineLarge)
-        Heading("Your monitor")
-        OutlinedTextField(
-            goal,
-            { goal = it },
-            label = { Text("Goal") },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
+        if (!firstUse && section.isEmpty()) {
+            FieldBack(leaveSettings)
+            Text("Settings",style=MaterialTheme.typography.headlineLarge)
+            Column(Modifier.background(Panel,androidx.compose.foundation.shape.RoundedCornerShape(22.dp))){
+                listOf("Momo on Home","Check-ins","Connected sources","How Momo answers","Data and sharing","Appearance").forEachIndexed { i,label->
+                    if(i>0)HorizontalDivider();SettingRow(label,icon=listOf(R.drawable.momo,R.drawable.nav_patterns,R.drawable.nav_home,R.drawable.nav_ask,R.drawable.nav_you,R.drawable.nav_patterns_fill)[i]){navigate(label)}
+                }
+            }
+            return@Column
+        }
+        if (!firstUse) FieldBack {previous()}
+        if (firstUse || section == "Check-ins") {
+        Heading("Check-ins")
+        FieldInput("Your goal",goal){goal=it}
+        if (!firstUse) FormField(
             minutes,
             { minutes = it.filter(Char::isDigit) },
             label = { Text("Session length in minutes") },
             singleLine = true,
         )
         Caption("Check in during long app sessions. Movement and muted apps can hold the prompt.")
-        TextButton(onClick = { c.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }) {
+        FieldTextAction(onClick = { c.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }) {
             Text(if (granted) "Usage access enabled" else "Allow app usage access")
         }
-        Button(
+        FormAction(
             onClick = {
                 if (running) {
                     c.stopService(Intent(c, Collector::class.java))
@@ -138,17 +207,15 @@ fun ConnectionsScreen(
                 } else
                     monitorPerms.launch(
                         arrayOf(
-                            Manifest.permission.ACCESS_FINE_LOCATION,
-                            Manifest.permission.ACCESS_COARSE_LOCATION,
                             Manifest.permission.POST_NOTIFICATIONS,
                         )
                     )
             },
-            enabled = running || (goal.isNotBlank() && minutes.toIntOrNull() in 1..180),
+            enabled = running || (goal.isNotBlank() && minutes.toIntOrNull() in 1..180 && (!firstUse || granted)),
         ) {
             Text(if (running) "Pause monitoring" else "Start monitoring")
         }
-        TextButton(
+        FieldTextAction(
             onClick = {
                 save()
                 inform("Monitor preferences saved")
@@ -156,9 +223,30 @@ fun ConnectionsScreen(
         ) {
             Text("Save preferences")
         }
+        var quiet by remember { mutableStateOf(p.getBoolean("quietEnabled", false)) }
+        Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment = Alignment.CenterVertically) {
+            Text("Quiet hours",Modifier.weight(1f)); FieldSwitch(quiet, { quiet = it; p.edit().putBoolean("quietEnabled", it).apply() })
+            Spacer(Modifier.width(12.dp))
+
+        }
+        if (quiet) {
+            var from by remember { mutableStateOf(p.getInt("quietFrom",22*60)) }
+            var until by remember { mutableStateOf(p.getInt("quietTo",7*60)) }
+            fun pick(start: Boolean) {
+                android.app.TimePickerDialog(c, { _, hour, minute ->
+                    val time = hour * 60 + minute
+                    if (start) from = time else until = time
+                    p.edit().putInt(if (start) "quietFrom" else "quietTo", time).apply()
+                }, (if (start) from else until)/60, (if (start) from else until)%60, true).show()
+            }
+            Row {
+                FieldTextAction(onClick={pick(true)}) { Text("From %02d:%02d".format(from/60,from%60)) }
+                FieldTextAction(onClick={pick(false)}) { Text("Until %02d:%02d".format(until/60,until%60)) }
+            }
+        }
         val muted = p.all.keys.filter { it.startsWith("mute:") && p.getBoolean(it, false) }
         if (muted.isNotEmpty())
-            TextButton(
+            FieldTextAction(
                 onClick = {
                     p.edit().apply { muted.forEach { remove(it) } }.apply()
                     inform("App mutes cleared")
@@ -167,8 +255,41 @@ fun ConnectionsScreen(
                 Text("Clear app mutes")
             }
         HorizontalDivider()
-        Heading("Health & history")
-        OutlinedButton(
+        }
+        if (section == "Connected sources") {
+        Text("Connected sources",style=MaterialTheme.typography.headlineLarge)
+        val sync by JournalRefresh.state.collectAsState()
+        FieldAction(if(sync.running)"Syncing…" else "Sync now",{JournalRefresh.request(c)},enabled=!sync.running)
+        if(sync.message.isNotBlank())Caption(sync.message)
+        Heading("On this phone")
+        fun toggle(name:String){group=if(group==name)"" else name}
+        SourceDisclosure(group=="phone","Phone activity",if(granted && running)"Monitoring" else if(granted)"Paused" else "Off"){toggle("phone")}
+        androidx.compose.animation.AnimatedVisibility(group=="phone"){FieldAction("Manage monitoring",{navigate("Check-ins")})}
+
+        SourceDisclosure(group=="places","Places and journeys",if(places && running)"Monitoring" else if(places)"Paused" else "Off"){toggle("places")}
+        androidx.compose.animation.AnimatedVisibility(group=="places"){Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+        Caption("Use your phone’s location to add visits and journeys while monitoring is on. You can import earlier trips from Maps below.")
+        FormAction(onClick = {
+            if (places) setPlaces(false)
+            else if (c.allowed(Manifest.permission.ACCESS_COARSE_LOCATION)) setPlaces(true)
+            else placePermissions.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+        }) { Text(if (places) "Turn off live places" else "Enable live places") }
+        if (places) Caption(when {
+            !running -> "Places will update when you start monitoring."
+            lastPlaceFix == 0L -> "Waiting for your phone’s first location."
+            else -> "Last location update: " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(lastPlaceFix))
+        })
+        }}
+        var healthCount by remember{mutableIntStateOf(0)}
+        var readerOn by remember{mutableStateOf(false)}
+        LaunchedEffect(Unit){while(true){
+            healthCount=Health.permissions.count{c.allowed(it)}
+            readerOn=Settings.Secure.getString(c.contentResolver,Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty().contains("MapsVisitsService")
+            delay(1500)
+        }}
+        SourceDisclosure(group=="health","Health Connect",if(healthCount==0)"Off" else "$healthCount shared"){toggle("health")}
+        androidx.compose.animation.AnimatedVisibility(group=="health"){Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+        FormAction(
             onClick = {
                 healthPerms.launch(
                     if (android.os.Build.VERSION.SDK_INT >= 35)
@@ -180,7 +301,61 @@ fun ConnectionsScreen(
         ) {
             Text("Connect Health Connect")
         }
-        OutlinedButton(
+        }}
+        Heading("Google account and Maps")
+        SourceDisclosure(group=="maps","Google Maps Timeline",if(readerOn)"Reader on" else if(linkedTimeline!=null)"File linked" else "Off"){toggle("maps")}
+        androidx.compose.animation.AnimatedVisibility(group=="maps"){Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+        Caption("The optional Timeline reader saves dated visits shown while you browse Timeline in Google Maps.")
+        FieldTextAction({c.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))}){Text("Set up Timeline reader")}
+        Caption("While monitoring is on, Fieldnote builds your route from phone location automatically. The reader can add visits shown in Maps.")
+        var fileOptions by remember {mutableStateOf(false)}
+        FieldTextAction({fileOptions=!fileOptions}){Text(if(fileOptions)"Hide file options" else "Historical file options")}
+        if(fileOptions){
+        Caption("Choose the Timeline export from Android Location settings. Fieldnote checks this file for updates while monitoring.")
+        FieldAction(if(linkedTimeline==null)"Connect Timeline file" else "Choose another Timeline file",{linkTimeline.launch(arrayOf("application/json","text/*","application/octet-stream"))})
+        if(linkedTimeline!=null)FieldTextAction({
+            val old=linkedTimeline
+            linkedTimeline=null
+            p.edit().remove("timelineDocument").remove("timelineDigest").remove("timelineModified").apply()
+            runCatching{c.contentResolver.releasePersistableUriPermission(android.net.Uri.parse(old),Intent.FLAG_GRANT_READ_URI_PERMISSION)}
+        }){Text("Disconnect Timeline file")}
+        }
+        }}
+        var googleEnabled by remember { mutableStateOf(p.getBoolean("googleSync", false)) }
+        var syncStatus by remember { mutableStateOf(p.getString("googleSyncStatus", "").orEmpty()) }
+        var sourceTimes by remember { mutableStateOf<Pair<Long,Long>?>(null) }
+        LaunchedEffect(googleEnabled) {
+            while (googleEnabled) {
+                sourceTimes = withContext(Dispatchers.IO) { Journal.get(c).lastRead("google_activity") }
+                syncStatus = p.getString("googleSyncStatus", "").orEmpty()
+                delay(2500)
+            }
+        }
+        val connectGoogle = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            googleEnabled = p.getBoolean("googleSync", false)
+            syncStatus = p.getString("googleSyncStatus", "").orEmpty()
+            refresh()
+        }
+        SourceDisclosure(group=="google","Google activity",if(googleEnabled)"Checks on" else "Off"){toggle("google")}
+        androidx.compose.animation.AnimatedVisibility(group=="google"){Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+        Caption("Connect your activity page once. Android schedules checks for recent entries. This connector is experimental.")
+        FormAction(onClick = { connectGoogle.launch(Intent(c, GoogleActivitySetup::class.java)) }) {
+            Text(if (googleEnabled) "Review Google connection" else "Connect Google activity")
+        }
+        if (googleEnabled) {
+            Caption(syncStatus)
+            sourceTimes?.let { (read, event) ->
+                val fmt = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT)
+                Caption("Last checked " + fmt.format(java.util.Date(read)))
+                if (event > 0) Caption("Latest activity " + fmt.format(java.util.Date(event)))
+            }
+            FieldTextAction(onClick = { disconnectGoogle(c); googleEnabled = false }) { Text("Disconnect Google activity") }
+        }
+        }}
+        var advanced by remember { mutableStateOf(false) }
+        FieldTextAction(onClick = { advanced = !advanced }) { Text(if (advanced) "Hide advanced connections" else "Advanced connections") }
+        if (advanced) {
+        FormAction(
             onClick = {
                 file.launch(arrayOf("application/json", "text/*", "application/octet-stream"))
             }
@@ -188,7 +363,7 @@ fun ConnectionsScreen(
             Text("Import Google or Maps JSON")
         }
         var importer by remember { mutableStateOf(p.getString("importToken", "").orEmpty()) }
-        OutlinedButton(
+        FormAction(
             onClick = {
                 if (importer.isNotEmpty()) {
                     importer = ""
@@ -212,47 +387,40 @@ fun ConnectionsScreen(
                 else "Disconnect Google scraper"
             )
         }
+        }
         if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
         HorizontalDivider()
-        Heading("Local model")
-        Caption(
-            "Use a local Ollama model over the paired USB tunnel. An empty model name uses recorded observations directly."
-        )
-        OutlinedTextField(
-            model,
-            { model = it },
-            label = { Text("Installed Ollama model") },
-            singleLine = true,
-        )
-        TextButton(
-            onClick = {
-                save()
-                inform("Model preference saved")
-            }
-        ) {
-            Text("Save model")
         }
+        if (section == "How Momo answers"){
+            Text("Momo AI",style=MaterialTheme.typography.headlineLarge)
+            ModelSettings(inform)
+            Heading("Other assistants")
+            SettingRow("Connect an MCP client",if(tokens.isEmpty())"No grants" else "${tokens.size} grants"){navigate("MCP access")}
+        }
+        if (section=="Data and sharing")SettingRow("Assistant access","Manage grants"){navigate("MCP access")}
+        if (section == "MCP access") {
         HorizontalDivider()
-        Heading("External AI access")
+        Heading("Share with another assistant")
         Caption(
             "A client with a grant can send these results to its AI provider. For example, app access reveals the name and time of a recorded app session."
         )
+        Caption("For an MCP client on this phone, use http://127.0.0.1:43828/mcp and the grant as a bearer token.")
         sources.forEach { s ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(s in share, { share = if (it) share + s else share - s })
+                FieldCheck(s in share, { share = if (it) share + s else share - s })
                 Text(s.replaceFirstChar(Char::uppercase))
             }
         }
-        OutlinedTextField(
+        FormField(
             days,
             { days = it.filter(Char::isDigit) },
             label = { Text("Days of history") },
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(precise, { precise = it })
+            FieldCheck(precise, { precise = it })
             Text("Include location details")
         }
-        OutlinedButton(
+        FormAction(
             enabled = share.isNotEmpty() && days.toIntOrNull() in 1..30,
             onClick = {
                 runCatching {
@@ -268,8 +436,9 @@ fun ConnectionsScreen(
         ) {
             Text("Create and copy client grant")
         }
+        GatewaySettings(share, days.toIntOrNull(), precise, inform) { tokens = tokens + it }
         tokens.forEach { token ->
-            TextButton(
+            FieldTextAction(
                 onClick = {
                     val grants = JSONObject(p.getString("grants", "{}")!!)
                     grants.remove(token)
@@ -281,21 +450,21 @@ fun ConnectionsScreen(
             }
         }
         HorizontalDivider()
-        Heading("Appearance")
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Switch(
-                dynamic,
-                {
-                    dynamic = it
-                    p.edit().putBoolean("dynamic", it).apply()
-                },
-            )
-            Spacer(Modifier.width(12.dp))
-            Text("Use device colors")
         }
-        TextButton(onClick = example) { Text("Explore example evening") }
+        if(section=="Momo on Home"){
+            Heading("Momo on Home");Caption("Choose whether a personal finding appears below your dashboard.")
+        var showMomo by remember { mutableStateOf(p.getBoolean("showMomoNote",true)) }
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            Text("Show Momo’s note on Home",Modifier.weight(1f));FieldSwitch(showMomo,{showMomo=it;p.edit().putBoolean("showMomoNote",it).apply()})
+        }
+        }
+        if (section == "Appearance") {
+        Heading("Appearance")
+        FieldTextAction(onClick = example) { Text("Explore sample history") }
+        }
+        if (section == "Data and sharing") {
         var erase by remember { mutableStateOf(false) }
-        TextButton(onClick = { erase = true }) { Text("Erase Fieldnote data") }
+        FieldTextAction(onClick = { erase = true }) { Text("Erase Fieldnote data") }
         if (erase)
             AlertDialog(
                 onDismissRequest = { erase = false },
@@ -306,7 +475,7 @@ fun ConnectionsScreen(
                     )
                 },
                 confirmButton = {
-                    TextButton(
+                    FieldTextAction(
                         onClick = {
                             c.getSystemService(android.app.ActivityManager::class.java)
                                 .clearApplicationUserData()
@@ -315,8 +484,9 @@ fun ConnectionsScreen(
                         Text("Erase all data")
                     }
                 },
-                dismissButton = { TextButton(onClick = { erase = false }) { Text("Keep journal") } },
+                dismissButton = { FieldTextAction(onClick = { erase = false }) { Text("Keep journal") } },
             )
+        }
         Spacer(Modifier.height(24.dp))
     }
 }

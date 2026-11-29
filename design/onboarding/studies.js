@@ -1,0 +1,1 @@
+function metricDetail(index){location.assign('metric.html?measure='+['pickups','sleep','steps'][index]+'&week='+selectedWeek)}

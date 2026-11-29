@@ -10,6 +10,30 @@ class InvestigationTest {
     private fun sample(source: String, time: Long, value: Double, received: Long = time) =
         Event(source, time, time, source, value, seen = received)
 
+    @Test fun correctionAppearsOnlyAfterItWasKnown() {
+        val trip = Event("location", 1, 2, "Walk", seen = 3, id = 1)
+        val first = Event("note", 1, 2, "Bus", detail = "Episode 1", seen = 4, id = 2)
+        val last = first.copy(title = "Tram", seen = 6, id = 3)
+        val rows = listOf(last, trip, first)
+        assertFalse(correctedMomentDescriptions(rows, 3)(trip).contains("correction"))
+        assertTrue(correctedMomentDescriptions(rows, 5)(trip).startsWith("Your correction: Bus"))
+        assertTrue(correctedMomentDescriptions(rows, 6)(trip).startsWith("Your correction: Tram"))
+    }
+
+    @Test
+    fun modelGetsMeasuredTrendAcrossWindowWithoutRawHistory() {
+        val readings = (0..9).map { sample("heart", start + it * DAY, 65.0 + it) }
+        val result = investigate("trend", readings, start, start + 10 * DAY, source = "heart")
+        val context = analysisContext(result, 2)
+        val days = context.getJSONObject("observed_days")
+        assertEquals(10, days.getInt("total"))
+        val sample = days.getJSONArray("sample")
+        assertEquals(2, sample.length())
+        assertEquals(65.0, sample.getJSONObject(0).getDouble("mean_bpm"), 0.001)
+        assertEquals(74.0, sample.getJSONObject(1).getDouble("mean_bpm"), 0.001)
+        assertFalse(context.has("evidence"))
+    }
+
     @Test
     fun replayExcludesDelayedBatchesAndLaterCorrections() {
         val observations =

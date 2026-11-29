@@ -32,7 +32,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(statusBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), navigationBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         if (intent.getBooleanExtra("why", false)) why++
         if (
             prefs().getString("grants", "{}") != "{}" ||
@@ -56,125 +56,39 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun FieldTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
-    val c = LocalContext.current
-    val p = c.prefs()
-    var dynamic by remember { mutableStateOf(p.getBoolean("dynamic", false)) }
-    DisposableEffect(p) {
-        val listener =
-            android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-                if (key == "dynamic") dynamic = p.getBoolean(key, false)
-            }
-        p.registerOnSharedPreferenceChangeListener(listener)
-        onDispose { p.unregisterOnSharedPreferenceChangeListener(listener) }
-    }
-    val colors =
-        when {
-            dynamic && dark -> dynamicDarkColorScheme(c)
-            dynamic -> dynamicLightColorScheme(c)
-            dark ->
-                darkColorScheme(
-                    primary = Color(0xffc4d99d),
-                    secondaryContainer = Color(0xff334332),
-                    surface = Color(0xff151b17),
-                    surfaceContainer = Color(0xff212923),
-                    onSurface = Color(0xffedf0e6),
-                )
-            else ->
-                lightColorScheme(
-                    primary = Color(0xff456238),
-                    onPrimary = Color.White,
-                    primaryContainer = Color(0xffdcebc3),
-                    onPrimaryContainer = Color(0xff23391e),
-                    secondaryContainer = Color(0xffdeeadb),
-                    surface = Color(0xfff9faf4),
-                    surfaceContainer = Color(0xffedf0e6),
-                    onSurface = Color(0xff20291f),
-                    outline = Color(0xff70796b),
-                )
+    val colors = darkColorScheme(
+        primary = Color(0xffbeb5fc), onPrimary = Color(0xff201c29),
+        secondary=Color(0xffaac9e5),tertiary=Color(0xffa5d8be),error=Color(0xffeba798),
+        primaryContainer = Color(0xff302d38), secondaryContainer = Color(0xff28272b),
+        surface = Color(0xff090909), background = Color(0xff090909),
+        surfaceContainer = Color(0xff202021), onSurface = Color(0xfffaf9f5),
+        onSurfaceVariant = Color(0xffc1bfc5)
+    )
+    val font = androidx.compose.ui.text.font.FontFamily(
+        listOf(400,500,600,650,700,720).map { weight ->
+            androidx.compose.ui.text.font.Font(R.font.dm_sans,weight=FontWeight(weight),
+                variationSettings=androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(weight)))
         }
-    MaterialExpressiveTheme(colorScheme = colors, content = content)
-}
-
-@Composable
-fun Mark(kind: String, modifier: Modifier = Modifier) {
-    val ink = LocalContentColor.current
-    Canvas(modifier.size(24.dp)) {
-        val u = size.minDimension / 24
-        val w = 1.8f * u
-        fun pt(x: Int, y: Int) = Offset(x * u, y * u)
-        fun line(x: Int, y: Int, a: Int, b: Int) =
-            drawLine(ink, pt(x, y), pt(a, b), w, StrokeCap.Round)
-        when (kind) {
-            "Now" -> {
-                drawCircle(ink, 5 * u, pt(12, 12), style = Stroke(w))
-                for (i in 0..7) {
-                    val a = i * PI / 4
-                    drawLine(
-                        ink,
-                        Offset((12 + 8 * cos(a)).toFloat() * u, (12 + 8 * sin(a)).toFloat() * u),
-                        Offset((12 + 10 * cos(a)).toFloat() * u, (12 + 10 * sin(a)).toFloat() * u),
-                        w,
-                        StrokeCap.Round,
-                    )
-                }
-            }
-            "Timeline" -> {
-                line(5, 4, 5, 20)
-                for (y in listOf(6, 12, 18)) {
-                    drawCircle(ink, 2 * u, pt(5, y))
-                    line(10, y, 20, y)
-                }
-            }
-            "Chat" -> {
-                drawPath(
-                    Path().apply {
-                        moveTo(3 * u, 4 * u)
-                        lineTo(21 * u, 4 * u)
-                        lineTo(21 * u, 16 * u)
-                        lineTo(10 * u, 16 * u)
-                        lineTo(5 * u, 21 * u)
-                        lineTo(5 * u, 16 * u)
-                        lineTo(3 * u, 16 * u)
-                        close()
-                    },
-                    ink,
-                    style = Stroke(w),
-                )
-                line(7, 9, 17, 9)
-            }
-            else -> {
-                for (y in listOf(6, 12, 18)) {
-                    line(3, y, 21, y)
-                    drawCircle(ink, 2.5f * u, pt(if (y == 12) 8 else 16, y))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun Landscape(modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        drawCircle(Color(0xfff9ce8a), h * .21f, Offset(w * .77f, h * .37f))
-        fun hill(color: Color, start: Float, a: Float, b: Float, end: Float) {
-            drawPath(
-                Path().apply {
-                    moveTo(0f, h * start)
-                    cubicTo(w * .32f, h * a, w * .63f, h * b, w, h * end)
-                    lineTo(w, h)
-                    lineTo(0f, h)
-                    close()
-                },
-                color,
-            )
-        }
-        hill(Color(0xffa9c6a5), .88f, .05f, .92f, .46f)
-        hill(Color(0xff789e83), .74f, 1.2f, .06f, .69f)
-        hill(Color(0xff496f5c), .95f, .33f, 1.28f, .64f)
-    }
+    )
+    val base = Typography()
+    val type = base.copy(
+        displayLarge = base.displayLarge.copy(fontFamily = font, letterSpacing = 0.sp),
+        displayMedium = base.displayMedium.copy(fontFamily = font, letterSpacing = 0.sp),
+        displaySmall = base.displaySmall.copy(fontSize=36.sp,lineHeight=40.sp,fontWeight=FontWeight.Bold,fontFamily = font, letterSpacing = 0.sp),
+        headlineLarge = base.headlineLarge.copy(fontSize=36.sp,lineHeight=40.sp,fontWeight=FontWeight.Bold,fontFamily = font, letterSpacing = 0.sp),
+        headlineMedium = base.headlineMedium.copy(fontFamily = font, letterSpacing = 0.sp),
+        headlineSmall = base.headlineSmall.copy(fontFamily = font, letterSpacing = 0.sp),
+        titleLarge = base.titleLarge.copy(fontSize=20.sp,lineHeight=26.sp,fontWeight=FontWeight.SemiBold,fontFamily = font, letterSpacing = 0.sp),
+        titleMedium = base.titleMedium.copy(fontFamily = font, letterSpacing = 0.sp),
+        titleSmall = base.titleSmall.copy(fontFamily = font, letterSpacing = 0.sp),
+        bodyLarge = base.bodyLarge.copy(fontFamily = font, letterSpacing = 0.sp),
+        bodyMedium = base.bodyMedium.copy(fontFamily = font, letterSpacing = 0.sp),
+        bodySmall = base.bodySmall.copy(fontFamily = font, letterSpacing = 0.sp),
+        labelLarge = base.labelLarge.copy(fontFamily = font, letterSpacing = 0.sp),
+        labelMedium = base.labelMedium.copy(fontFamily = font, letterSpacing = 0.sp),
+        labelSmall = base.labelSmall.copy(fontFamily = font, letterSpacing = 0.sp),
+    )
+    MaterialExpressiveTheme(colorScheme = colors, typography = type, content = content)
 }
 
 @Composable
@@ -194,7 +108,7 @@ fun Caption(s: String) {
 @Composable
 fun EventRow(e: Event, onOpen: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(vertical = 13.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onOpen).padding(vertical = 13.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text(
@@ -204,8 +118,8 @@ fun EventRow(e: Event, onOpen: () -> Unit) {
             color = MaterialTheme.colorScheme.primary,
         )
         Column(Modifier.weight(1f)) {
-            Text(e.title, fontWeight = FontWeight.Medium)
-            Caption(if (e.source == "location") "Location · " + e.detail else e.describe())
+            Text(momentLabel(e), fontWeight = FontWeight.Medium)
+            Caption(if (e.source == "location") if (e.end > e.start) "Part of your journey" else "Location from your phone" else e.describe())
         }
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -219,10 +133,12 @@ fun Fieldnote(notification: Int, startBridge: () -> Unit) {
     val p = c.prefs()
     val scope = rememberCoroutineScope()
     var welcome by rememberSaveable { mutableStateOf(!p.getBoolean("welcome", false)) }
-    var demo by rememberSaveable { mutableStateOf(false) }
-    var examples by remember { mutableStateOf(fixture(System.currentTimeMillis())) }
+    var demo by rememberSaveable { mutableStateOf(p.getBoolean("sampleHistoryEnabled",false)) }
+    var examples by remember { mutableStateOf(sampleHistory(System.currentTimeMillis())) }
     var tab by rememberSaveable { mutableStateOf("Now") }
+    var selectedWeek by rememberSaveable { mutableIntStateOf(0) }
     var settings by rememberSaveable { mutableStateOf(false) }
+    var firstSetup by rememberSaveable { mutableStateOf(false) }
     var selected by rememberSaveable { mutableStateOf<Long?>(null) }
     var rows by remember { mutableStateOf(emptyList<Event>()) }
     var revision by remember { mutableIntStateOf(0) }
@@ -266,10 +182,44 @@ fun Fieldnote(notification: Int, startBridge: () -> Unit) {
                 }
         }
     }
+    var questionMoment by rememberSaveable(demo) { mutableStateOf<Long?>(null) }
+    fun askAbout(event: Event) {
+        questionMoment = event.id
+        input = "What was happening around this time?"
+        selected = null
+        tab = "Chat"
+    }
+    var attachment by rememberSaveable { mutableStateOf<String?>(null) }
+    val chooseAttachment = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if(uri!=null) attachment=uri.toString()
+    }
+    val sentPreviews=remember(demo){mutableStateMapOf<Int,android.graphics.Bitmap>()}
+    var attachmentName by remember(attachment) { mutableStateOf("") }
+    var thumbnail by remember(attachment) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    LaunchedEffect(attachment){
+        val uri=attachment?.let(android.net.Uri::parse)?:return@LaunchedEffect
+        val preview=withContext(Dispatchers.IO){
+            runCatching {
+                val name=c.contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use { cursor ->
+                    if(cursor.moveToFirst())cursor.getString(0) else null
+                }?:"Attachment"
+                val bmp=if(c.contentResolver.getType(uri)?.startsWith("image/")==true)
+                    runCatching { c.contentResolver.loadThumbnail(uri,android.util.Size(128,128),null) }.getOrNull() else null
+                name to bmp
+            }.getOrNull()
+        }
+        if(preview==null){attachment=null;inform("This attachment could not be opened")}else{attachmentName=preview.first;thumbnail=preview.second}
+    }
     fun send() {
-        val q = input.trim()
+        val withFile=attachment!=null
+        if(withFile && attachmentName.isBlank())return
+        val q = if(withFile) listOf(input.trim(),"Attachment: $attachmentName").filter { it.isNotBlank() }.joinToString("\n") else input.trim()
         if (q.isBlank() || busy) return
+        attachment=null
         val prior = if (demo) sampleChat else messages
+        if(withFile)thumbnail?.let { sentPreviews[prior.size]=it }
+        val anchor = rows.firstOrNull { it.id == questionMoment }
+        questionMoment = null
         val snapshot = rows
         val sample = demo
         input = ""
@@ -280,9 +230,14 @@ fun Fieldnote(notification: Int, startBridge: () -> Unit) {
         job =
             scope.launch {
                 try {
+                    if(withFile){
+                        val reply="Attachment added to this conversation. This version can answer from timeline records; file contents aren’t analyzed."
+                        if(sample)sampleChat=sampleChat+Triple("assistant",reply,emptyList()) else db.say("assistant",reply)
+                        return@launch
+                    }
                     val result =
                         runInterruptible(Dispatchers.IO) {
-                            answer(c, q, snapshot, prior) { piece ->
+                            answer(c, q, snapshot, prior, anchor) { piece ->
                                 scope.launch { partial += piece }
                             }
                         }
@@ -304,7 +259,7 @@ fun Fieldnote(notification: Int, startBridge: () -> Unit) {
     BackHandler(enabled = settings || selected != null || tab != "Now") {
         when {
             selected != null -> selected = null
-            settings -> settings = false
+            settings -> {settings=false;if(firstSetup){firstSetup=false;welcome=true}}
             else -> tab = "Now"
         }
     }
@@ -314,30 +269,25 @@ fun Fieldnote(notification: Int, startBridge: () -> Unit) {
             .maxByOrNull { it.end }
     val focused = rows.find { it.id == selected }
     val wide = LocalWindowInfo.current.containerSize.width >= with(LocalDensity.current) { 720.dp.roundToPx() }
+    var nestedPage by remember(tab,settings){mutableStateOf(false)}
+    val transition=remember { androidx.compose.animation.core.Animatable(1f) }
+    LaunchedEffect(tab,settings,welcome){
+        transition.snapTo(.75f)
+        transition.animateTo(1f,androidx.compose.animation.core.tween(180))
+    }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
         snackbarHost = { SnackbarHost(snack) },
         bottomBar = {
-            if (!settings && !welcome)
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                    listOf("Now", "Timeline", "Chat").forEach { dest ->
-                        NavigationBarItem(
-                            tab == dest,
-                            {
-                                tab = dest
-                                selected = null
-                            },
-                            { Mark(dest) },
-                            label = { Text(dest) },
-                        )
-                    }
-                }
+            if (!settings && !welcome && tab !in metricNames && tab!="Replay" && focused==null && (tab!="Chat" || WindowInsets.ime.getBottom(LocalDensity.current)==0))
+                FieldDock(tab) { tab = it; selected = null }
+
         },
     ) { pad ->
         Row(Modifier.fillMaxSize().padding(pad).imePadding()) {
-            Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 20.dp)) {
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 62.dp),
+            Column(Modifier.weight(1f).fillMaxHeight().graphicsLayer { alpha=transition.value }.padding(horizontal = if(tab=="Replay")0.dp else 20.dp)) {
+                if(!nestedPage && !settings && !firstSetup && tab !in metricNames && tab!="Replay" && focused==null) Row(
+                    Modifier.fillMaxWidth().heightIn(min = 60.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
@@ -346,11 +296,15 @@ fun Fieldnote(notification: Int, startBridge: () -> Unit) {
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                     )
+                    if(welcome||firstSetup) Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                        repeat(3){ i->Spacer(Modifier.size(19.dp,4.dp).background(if(i==0||firstSetup && i==1)Lilac else Panel,RoundedCornerShape(4.dp)))}
+                    }
                     if (demo)
-                        TextButton(
+                        FieldTextAction(
                             onClick = {
                                 if (!busy) {
                                     demo = false
+                                    p.edit().putBoolean("sampleHistoryEnabled",false).apply()
                                     sampleChat = emptyList()
                                     revision++
                                 }
@@ -358,55 +312,39 @@ fun Fieldnote(notification: Int, startBridge: () -> Unit) {
                         ) {
                             Text("Exit example")
                         }
-                    if (!welcome)
+                    if (!welcome && settings && !firstSetup)
                         IconButton(onClick = { settings = !settings }) {
-                            if (settings) Text("×", fontSize = 26.sp)
-                            else
-                                Box(Modifier.semantics { contentDescription = "Connections" }) {
-                                    Mark("Settings")
-                                }
+                            Text("×",Modifier.semantics {contentDescription="Close settings"},fontSize=26.sp)
                         }
                 }
                 when {
+                    !wide && focused!=null -> {
+                        FieldBack{selected=null}
+            EpisodeDetail(
+                focused,
+                rows,
+                demo,
+                latest,
+                { selected = it },
+                {
+                    examples = examples + it
+                    revision++
+                },
+                { revision++ },
+                ::inform,
+            )
+                    }
                     welcome ->
                         Column(
-                            Modifier.verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(18.dp),
+                            Modifier.fillMaxSize().padding(bottom=16.dp),
+                            verticalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Landscape(
-                                Modifier.fillMaxWidth()
-                                    .height(150.dp)
-                                    .clip(RoundedCornerShape(32.dp))
-                                    .background(Color(0xffdfe8d0))
-                            )
-                            Text(
-                                "Your days, in context.",
-                                style = MaterialTheme.typography.displaySmall,
-                            )
-                            Text(
-                                "Fieldnote can connect your app use, journeys and watch readings to goals you choose. Observations and corrections are saved on this phone."
-                            )
-                            Text(
-                                "Monitoring runs only after you start it. A paired PC receives context when you enable its model. An external AI client can process data covered by its grant. You can revoke access in Connections."
-                            )
-                            Button(
-                                onClick = {
-                                    p.edit().putBoolean("welcome", true).apply()
-                                    welcome = false
-                                    settings = true
-                                }
-                            ) {
-                                Text("Set up my companion")
+                            Column(Modifier.fillMaxWidth().weight(1f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+                                Momo(Modifier.size(180.dp),greet=true)
+                                Text("Hi, I’m Momo.",style=MaterialTheme.typography.displaySmall,fontWeight=FontWeight.Bold)
+                                Text("I’ll help you spot patterns in your life and figure out what works for you.",Modifier.padding(horizontal=20.dp),textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                             }
-                            TextButton(
-                                onClick = {
-                                    p.edit().putBoolean("welcome", true).apply()
-                                    welcome = false
-                                    demo = true
-                                }
-                            ) {
-                                Text("Explore an example evening")
-                            }
+                            FieldAction("Get started",{welcome=false;firstSetup=true;settings=true})
                         }
                     settings ->
                         ConnectionsScreen(
@@ -414,92 +352,26 @@ fun Fieldnote(notification: Int, startBridge: () -> Unit) {
                             { revision++ },
                             {
                                 demo = true
+                                p.edit().putBoolean("sampleHistoryEnabled",true).apply()
                                 settings = false
                                 tab = "Now"
                             },
                             ::inform,
+                            firstUse = firstSetup,
+                            leaveSetup = { firstSetup=false;settings=false;welcome=true },
+                            leaveSettings={settings=false},
+                            onReady = {
+                                p.edit().putBoolean("welcome",true).apply()
+                                firstSetup = false
+                                settings = false
+                                revision++
+                            },
                         )
-                    tab == "Now" ->
-                        LazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                            item {
-                                Caption(
-                                    LocalDate.now()
-                                        .format(DateTimeFormatter.ofPattern("EEEE, MMMM d"))
-                                )
-                            }
-                            item {
-                                Surface(
-                                    shape = RoundedCornerShape(32.dp),
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                ) {
-                                    Column {
-                                        Column(
-                                            Modifier.padding(22.dp),
-                                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                                        ) {
-                                            Text(
-                                                if (demo) "Example evening"
-                                                else if (p.getBoolean("running", false))
-                                                    "Monitoring"
-                                                else "Monitoring paused",
-                                                style = MaterialTheme.typography.labelLarge,
-                                            )
-                                            Text(
-                                                latest?.title
-                                                    ?: if (rows.isEmpty()) "Your first moment"
-                                                    else "Your day so far",
-                                                style = MaterialTheme.typography.headlineLarge,
-                                                fontWeight = FontWeight.SemiBold,
-                                            )
-                                            Text(
-                                                latest?.detail
-                                                    ?: if (rows.isEmpty())
-                                                        "Choose a goal and connect a source to start observing."
-                                                    else
-                                                        "Your latest observation was at " +
-                                                            clock(rows.last().start) +
-                                                            "."
-                                            )
-                                            FilledTonalButton(
-                                                onClick = {
-                                                    if (latest != null) selected = latest.id
-                                                    else settings = true
-                                                }
-                                            ) {
-                                                Text(
-                                                    if (latest != null) "Why now?"
-                                                    else "Open connections"
-                                                )
-                                            }
-                                        }
-                                        Landscape(Modifier.fillMaxWidth().height(82.dp))
-                                    }
-                                }
-                            }
-                            item {
-                                OutlinedButton(
-                                    onClick = { tab = "Chat" },
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Mark("Chat")
-                                    Spacer(Modifier.width(10.dp))
-                                    Text("Ask about this moment")
-                                }
-                            }
-                            item { Heading("Recent observations") }
-                            items(
-                                rows.asReversed().filter { it.source != "decision" }.take(4),
-                                key = { it.id },
-                            ) { e ->
-                                EventRow(e) { selected = e.id }
-                            }
-                            if (rows.isEmpty())
-                                item {
-                                    TextButton(onClick = { demo = true }) {
-                                        Text("Explore an example evening")
-                                    }
-                                }
-                        }
+                    tab == "Now" -> OverviewPage(rows, p, demo, selectedWeek, { selectedWeek=it }, { tab = it }, { settings = true })
+                    tab == "Patterns" -> PatternPage(rows, p,{nestedPage=it}) { selected = it }
+                    tab == "You" -> ProfilePage(p,{nestedPage=it}) { settings = true }
+                    tab == "Replay" -> ReplayPage(rows,if(demo && rows.isNotEmpty())date(rows.maxOf{it.end}) else LocalDate.now(),demo){tab="Now"}
+                    tab in metricNames -> MetricPage(tab, rows, demo, selectedWeek) { tab = "Now" }
                     tab == "Timeline" -> {
                         Heading("Timeline")
                         if (rows.isEmpty())
@@ -528,10 +400,10 @@ fun Fieldnote(notification: Int, startBridge: () -> Unit) {
                         }
                     }
                     else -> {
-                        Heading("Chat")
+                        Text("Ask Momo",style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Bold)
                         val list = rememberLazyListState()
-                        LaunchedEffect(messages.size, partial.length) {
-                            if (messages.isNotEmpty()) list.scrollToItem(messages.lastIndex)
+                        LaunchedEffect(messages.size, busy, partial.isEmpty()) {
+                            if (messages.isNotEmpty()) list.scrollToItem(if (busy) messages.size else messages.lastIndex)
                         }
                         LazyColumn(
                             Modifier.weight(1f).fillMaxWidth(),
@@ -539,33 +411,19 @@ fun Fieldnote(notification: Int, startBridge: () -> Unit) {
                             verticalArrangement = Arrangement.spacedBy(14.dp),
                             contentPadding = PaddingValues(vertical = 16.dp),
                         ) {
-                            if (messages.isEmpty())
-                                item {
-                                    Text(
-                                        "What would you like to understand?",
-                                        style = MaterialTheme.typography.headlineMedium,
-                                    )
-                                    Spacer(Modifier.height(12.dp))
-                                    listOf(
-                                            "Why did this check-in happen?",
-                                            "How has my week changed?",
-                                            "What if I stopped scrolling earlier?",
-                                        )
-                                        .forEach { q ->
-                                            OutlinedButton(
-                                                onClick = {
-                                                    input = q
-                                                    send()
-                                                }
-                                            ) {
-                                                Text(q)
-                                            }
-                                        }
+                            if(messages.isEmpty()) item {
+                                Row(verticalAlignment=Alignment.CenterVertically){
+                                    Momo(Modifier.size(36.dp),greet=true);Column(Modifier.padding(start=8.dp).background(Panel,RoundedCornerShape(20.dp,20.dp,20.dp,6.dp)).padding(14.dp)){Caption("Momo");Text("What would you like to know about your week?")}
                                 }
-                            items(messages) { (role, body, ids) ->
-                                Column {
-                                    Caption(if (role == "user") "You" else "Fieldnote")
-                                    Text(body)
+                            }
+                            itemsIndexed(messages) { messageIndex,(role, body, ids) ->
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=if(role=="user") Arrangement.End else Arrangement.Start){
+                                if(role!="user") Momo(Modifier.size(36.dp),greet=true)
+                                Surface(shape=RoundedCornerShape(20.dp,20.dp,if(role=="user")6.dp else 20.dp,if(role=="user")20.dp else 6.dp),color=if(role=="user")Lilac else Panel,contentColor=if(role=="user")Color(0xff201b29) else Ink){
+                                Column(Modifier.widthIn(max=320.dp).padding(14.dp)) {
+                                    if(role!="user") Caption("Momo")
+                                    if(role=="user")sentPreviews[messageIndex]?.let { Image(it.asImageBitmap(),"Attached image",Modifier.size(88.dp).clip(RoundedCornerShape(12.dp))) }
+                                    Text(if (role == "user") body else conversationalText(body) ?: "This earlier reply contained analysis data. Ask Momo again for a summary.")
                                     val analysis = analyses[body]
                                     if (
                                         role == "user" &&
@@ -576,7 +434,7 @@ fun Fieldnote(notification: Int, startBridge: () -> Unit) {
                                                 )
                                                 .containsMatchIn(body)
                                     ) {
-                                        TextButton(
+                                        FieldTextAction(
                                             onClick = {
                                                 p.edit().putString("goal", body).apply()
                                                 settings = true
@@ -587,27 +445,27 @@ fun Fieldnote(notification: Int, startBridge: () -> Unit) {
                                     }
                                     if (analysis != null) InsightPanel(analysis) { selected = it }
                                     else if (ids.isNotEmpty())
-                                        TextButton(onClick = { selected = ids.last() }) {
+                                        FieldTextAction(onClick = { selected = ids.last() }) {
                                             Text("Open evidence · " + ids.size)
                                         }
                                 }
                             }
+                            }}
                             if (busy)
-                                item { Text(partial.ifEmpty { "Looking through your timeline…" }) }
+                                item { MomoReplyInProgress(partial) }
                         }
-                        OutlinedTextField(
-                            input,
-                            { input = it },
-                            Modifier.fillMaxWidth(),
-                            placeholder = { Text("Ask Fieldnote…") },
-                            maxLines = 4,
-                            trailingIcon = {
-                                TextButton(onClick = { if (busy) job?.cancel() else send() }) {
-                                    Text(if (busy) "Stop" else "Send")
-                                }
-                            },
-                            shape = RoundedCornerShape(22.dp),
-                        )
+                        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                            listOf("How has my week changed?","Why did this check-in happen?","What if I stopped scrolling earlier?").forEach { q ->
+                                Box(Modifier.clip(RoundedCornerShape(16.dp)).background(Panel).clickable(enabled=!busy){input=q;send()}.padding(horizontal=14.dp,vertical=12.dp)){Text(q,fontSize=14.sp,color=Color(0xffddd6ee))}
+                            }
+                        }
+                        if(attachment!=null)Row(verticalAlignment=Alignment.CenterVertically){
+                            thumbnail?.let { Image(it.asImageBitmap(),"Attachment preview",Modifier.size(40.dp)) }
+                            Text(attachmentName,Modifier.weight(1f),maxLines=1)
+                            FieldTextAction({attachment=null}){Text("Remove")}
+                        }
+                        Composer(input,{input=it},(attachment==null && input.isNotBlank())||attachmentName.isNotBlank(),busy,
+                            {chooseAttachment.launch(arrayOf("*/*"))},{if(busy)job?.cancel() else send()})
                     }
                 }
             }
@@ -631,22 +489,7 @@ fun Fieldnote(notification: Int, startBridge: () -> Unit) {
             }
         }
     }
-    if (!wide && focused != null)
-        ModalBottomSheet(onDismissRequest = { selected = null }) {
-            EpisodeDetail(
-                focused,
-                rows,
-                demo,
-                latest,
-                { selected = it },
-                {
-                    examples = examples + it
-                    revision++
-                },
-                { revision++ },
-                ::inform,
-            )
-        }
+
 }
 
 @Composable
@@ -674,13 +517,15 @@ private fun EpisodeDetail(
         Modifier.fillMaxWidth().padding(horizontal = 22.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Caption(focused.source.uppercase() + " · " + clock(focused.start))
-        Heading(focused.title)
-        Text(focused.describe())
+        Caption(observationSource(focused.source) + " · " + date(focused.start) + " · " + clock(focused.start))
+        val correction = rows.lastOrNull { it.source == "note" && it.detail == "Episode " + focused.id }
+        Heading(correction?.title ?: momentLabel(focused))
+        if (correction != null) Caption("You updated this moment. Originally recorded as " + momentLabel(focused))
+        Text(if (focused.source == "location" && focused.detail.contains(" ±")) "Recorded by your phone" else focused.describe())
         if (focused.source == "location" && !demo && focused.detail.contains(" ±")) {
             var name by remember(focused.id) { mutableStateOf("") }
-            OutlinedTextField(name, { name = it }, label = { Text("Name this place") })
-            TextButton(
+            FormField(name, { name = it }, label = { Text("Name this place") })
+            FieldTextAction(
                 enabled = name.isNotBlank(),
                 onClick = {
                     if (savePlace(c, focused, name)) inform("Future visits will use this name")
@@ -689,7 +534,7 @@ private fun EpisodeDetail(
                 Text("Remember place")
             }
         }
-        Caption("Received " + clock(focused.seen))
+        Caption("Added to your timeline " + date(focused.seen) + " at " + clock(focused.seen))
         Heading("Around this moment")
         EpisodePlot(focused, rows)
         val around =
@@ -703,26 +548,30 @@ private fun EpisodeDetail(
         around.forEach { e -> EventRow(e) { select(e.id) } }
         Column {
             var note by remember(focused.id) { mutableStateOf("") }
-            OutlinedTextField(
+            FormField(
                 note,
                 { note = it },
                 label = { Text("Correct this episode") },
                 modifier = Modifier.fillMaxWidth(),
             )
-            TextButton(enabled = note.isNotBlank(), onClick = { record(note.trim()) }) {
+            FieldTextAction(enabled = note.isNotBlank(), onClick = { record(note.trim()) }) {
                 Text("Save correction")
             }
             if (focused.source == "decision" && focused.title != "Check-in held") {
+                if (!demo) FieldTextAction(onClick = {
+                    p.edit().putLong("snoozeUntil", System.currentTimeMillis() + 120 * MIN).apply()
+                    select(null); inform("Check-ins paused for two hours")
+                }) { Text("Give me two hours") }
                 Row {
                     listOf("Tense", "Absorbed", "Moving").forEach { v ->
-                        TextButton(onClick = { record(v) }) { Text(v) }
+                        FieldTextAction(onClick = { record(v) }) { Text(v) }
                     }
                 }
                 val pkg =
                     rows.lastOrNull { it.source == "app" && it.start == focused.start }?.detail
                         ?: if (focused == latest) p.getString("promptPackage", "").orEmpty() else ""
                 if (!demo && pkg.isNotBlank())
-                    TextButton(
+                    FieldTextAction(
                         onClick = {
                             p.edit().putBoolean("mute:" + pkg, true).apply()
                             select(null)

@@ -20,7 +20,7 @@ def nodes():
 
 
 def find(label, tap=False):
-    for _ in range(4):
+    for attempt in range(10):
         elements = list(nodes())
         for node in elements:
             if label in (node.get("text"), node.get("content-desc")):
@@ -29,19 +29,25 @@ def find(label, tap=False):
                     adb("shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2))
                     time.sleep(.4)
                 return
+        size = adb("shell", "wm", "size")
+        width, height = map(int, re.findall(r"(\d+)x(\d+)", size)[-1])
+        top, bottom = int(height * .26), int(height * .77)
+        begin, end = (bottom, top) if attempt < 5 else (top, bottom)
+        adb("shell", "input", "swipe", str(width//2), str(begin), str(width//2), str(end), "350")
     raise AssertionError((label, [n.get("text") for n in elements if n.get("text")]))
 
 
-find("Explore an example evening", True)
-find("Why now?", True)
-find("Around this moment")
-adb("shell", "input", "keyevent", "4")
-find("Timeline", True)
-find("Walk home")
-find("Chat", True)
-find("Why did this check-in happen?", True)
-find("Episode sequence")
-find("Now", True)
-find("Exit example", True)
-find("Your first moment")
-print("Passed onboarding, example, evidence, timeline, chat investigation and example isolation.")
+if __name__ == '__main__':
+    find("Explore an example evening", True)
+    find("Why now?", True)
+    find("Around this moment")
+    adb("shell", "input", "keyevent", "4")
+    find("Timeline", True)
+    find("Walk home")
+    find("Chat", True)
+    find("Why did this check-in happen?", True)
+    find("Around this moment")
+    find("Your day", True)
+    find("Exit example", True)
+    find("Your first moment")
+    print("Passed onboarding, example, evidence, timeline, chat investigation and example isolation.")

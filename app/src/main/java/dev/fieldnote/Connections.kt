@@ -13,7 +13,7 @@ fun timestamp(raw: String): Long? =
         ?: runCatching { Instant.parse(raw).toEpochMilli() }.getOrNull()
         ?: runCatching { OffsetDateTime.parse(raw).toInstant().toEpochMilli() }.getOrNull()
 
-fun importHistory(db: Journal, text: String): Int {
+fun importHistory(db: Journal, text: String, connector: String? = null): Int {
     val root = JSONTokener(text).nextValue()
     val rows =
         when (root) {
@@ -25,7 +25,10 @@ fun importHistory(db: Journal, text: String): Int {
                     ?: error("No Timeline segments found")
             else -> error("Expected a JSON export")
         }
+    var latest = 0L
     var added = 0
+    var recognized = false
+    val latestBySource = mutableMapOf<String, Long>()
     val tx = db.writableDatabase
     tx.beginTransaction()
     try {
@@ -44,6 +47,18 @@ fun importHistory(db: Journal, text: String): Int {
                         "timestampMs",
                     )
                     .firstNotNullOfOrNull { timestamp(duration.optString(it)) } ?: continue
+            val path = entry.optJSONArray("timelinePath")
+            if(path!=null) for(j in 0 until path.length()){
+                val step=path.optJSONObject(j) ?: continue
+                val point=step.optString("point").removePrefix("geo:").replace("°","")
+                val parts=point.split(",")
+                if(parts.size!=2 || (parts[0].trim().toDoubleOrNull() ?: continue) !in -90.0..90.0 || (parts[1].trim().toDoubleOrNull() ?: continue) !in -180.0..180.0) continue
+                val at=timestamp(step.optString("time")) ?: step.optString("durationMinutesOffsetFromStartTime").toLongOrNull()?.let { start+it*MIN } ?: continue
+                if(db.add(Event("maps",at,at,"Route point",detail=point))!=-1L) added++
+                latestBySource["maps"]=maxOf(latestBySource["maps"]?:0L,at)
+                recognized=true
+            }
+            if(path!=null && !entry.has("visit") && !entry.has("activity")) continue
             val end =
                 listOf("endTime", "endTimestamp", "endTimestampMs").firstNotNullOfOrNull {
                     timestamp(duration.optString(it))
@@ -60,20 +75,19 @@ fun importHistory(db: Journal, text: String): Int {
                 google -> entry.optString("header")
                 point.has("latitudeE7") && point.has("longitudeE7") ->
                     (point.getDouble("latitudeE7") / 1e7).toString() + "," + (point.getDouble("longitudeE7") / 1e7)
-                else -> entry.optJSONObject("visit")?.optJSONObject("topCandidate")?.optString("placeLocation")
+                else -> entry.optJSONObject("visit")?.optJSONObject("topCandidate")?.optJSONObject("placeLocation")?.optString("latLng")
+                    ?: entry.optJSONObject("activity")?.optJSONObject("start")?.optString("latLng")
+                    ?: entry.optJSONObject("visit")?.optJSONObject("topCandidate")?.optString("placeLocation")
                     ?: entry.optJSONObject("activity")?.optString("start").orEmpty()
             }
-            if (google) entry.optString("header")
-                else
-                    entry
-                        .optJSONObject("visit")
-                        ?.optJSONObject("topCandidate")
-                        ?.optString("placeLocation")
-                        .orEmpty()
+            latest = maxOf(latest, end, start)
+            recognized = true
+            val source = if (google) "google" else "maps"
+            latestBySource[source] = maxOf(latestBySource[source] ?: 0L, end, start)
             if (
                 db.add(
                     Event(
-                        if (google) "google" else "maps",
+                        source,
                         start,
                         end.coerceAtLeast(start),
                         name,
@@ -83,6 +97,9 @@ fun importHistory(db: Journal, text: String): Int {
             )
                 added++
         }
+        require(rows.length() == 0 || recognized) { "No dated activity was recognized in this file." }
+        if (connector != null) db.recordRead(connector, latest)
+        else latestBySource.forEach { (source, timestamp) -> db.recordRead("${source}_import", timestamp) }
         tx.setTransactionSuccessful()
     } finally {
         tx.endTransaction()
@@ -136,7 +153,7 @@ class QueryServer(private val c: Context) : Closeable {
             }
     }
 
-    private fun query(req: JSONObject): JSONObject {
+    internal fun query(req: JSONObject): JSONObject {
         if (req.optString("operation") == "import_google") {
             val token = c.prefs().getString("importToken", "").orEmpty()
             require(token.isNotEmpty() && req.optString("token") == token) {

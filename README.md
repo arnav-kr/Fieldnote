@@ -25,53 +25,23 @@ On Windows, use `gradlew.bat`. Open **Connections**, set a goal, grant usage acc
 
 In **Connections**, select **Connect Health Connect** and grant read access to the records you want to include. Fieldnote reads sleep, steps and heart rate recorded by compatible apps and wearables.
 
-### Local AI with Ollama
+### AI providers
 
-Run Ollama on your PC with a model installed. Connect the phone over USB, enable USB debugging and run:
+Open **Connections → How Fieldnote answers**. Built-in summaries work offline. Choose **On this phone** to download the 614 MB Qwen model or import a compatible LiteRT-LM file. The download resumes after interruption and verifies the model checksum.
 
-```sh
-adb reverse tcp:11434 tcp:11434
-```
+For Ollama or an OpenAI-compatible server, enter its reachable HTTPS address and model ID. Gemini and Claude accept their own model IDs and API keys. **Test and use this option** sends a short connection test before saving the provider. Remote providers receive the recent chat and selected evidence when you ask a question.
 
-Enter the installed model tag in **Connections → Local model**. Leave it blank to use built-in timeline summaries.
+### External assistants
 
-### MCP client setup
+Choose data sources, history and location precision under **Share with another assistant**. Local MCP clients use `http://127.0.0.1:43828/mcp` and the grant as a bearer token. Remote clients can use the [self-hosted HTTPS gateway](gateway/README.md). Revoke a grant in Connections.
 
-In **Connections → External AI access**, create a grant for the client. Choose its sources, history window and location precision. Keep Fieldnote open and forward the bridge port:
+For existing desktop stdio clients, forward port 43827 with ADB and run `desktop/mcp_server.py` with the grant in `FIELDNOTE_TOKEN`.
 
-```sh
-adb forward tcp:43827 tcp:43827
-```
+### Google activity and places
 
-Set the script path and grant token in your client's configuration:
+**Connect Google activity** opens the phone connector. After sign-in, choose **Use activity from this account**. Android schedules periodic reads of recent visible entries. Connection status shows the latest successful check. Signed-in pages and background scheduling vary by account and device.
 
-```json
-{
-  "mcpServers": {
-    "fieldnote": {
-      "command": "python",
-      "args": ["/absolute/path/to/Fieldnote/desktop/mcp_server.py"],
-      "env": { "FIELDNOTE_TOKEN": "paste-your-client-grant-here" }
-    }
-  }
-}
-```
-
-Revoke a client's grant in **Connections** to end its access.
-
-### Google My Activity and Maps Timeline
-
-Import either JSON export through the Android file picker. Fieldnote skips duplicate entries.
-
-For periodic My Activity imports, choose **Pair Google activity scraper** and set the copied token as `FIELDNOTE_IMPORT_TOKEN` on your PC. Keep Fieldnote open, then run:
-
-```sh
-adb forward tcp:43827 tcp:43827
-python -m pip install playwright
-python desktop/scrape_activity.py
-```
-
-Sign in when Edge opens, or pass `--browser chrome` to use Chrome. Choose **Disconnect Google scraper** to revoke access.
+**Enable live places** records visits and journeys while monitoring runs. Use **Import Google or Maps JSON** to import historical exports. The desktop activity collector remains available under **Advanced connections**.
 
 ## Build and test
 
@@ -84,3 +54,16 @@ Branch builds and pull requests run unit tests, lint and a debug build. Download
 ## License
 
 [GNU Affero General Public License v3.0](LICENSE)
+
+## Project layout
+
+| Directory | Contents |
+| --- | --- |
+| [app](app/) | Kotlin Android client, collectors, local storage and inference |
+| [design/onboarding](design/onboarding/) | Interactive screen prototypes and shared replay assets |
+| [design system](DESIGN.md) | Typography, color, layout, motion and accessibility standards |
+| [gateway](gateway/) | Self-hosted gateway for remote assistants |
+| [desktop](desktop/) | Desktop integrations |
+| [qa](qa/) | Device and emulator acceptance scripts |
+
+See [Contributing](CONTRIBUTING.md) for development and verification.

@@ -7,11 +7,13 @@ android {
     compileSdk = 37
     defaultConfig {
         applicationId = "dev.fieldnote.companion"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 34
         targetSdk = 36
         versionCode = providers.gradleProperty("fieldnoteCode").orElse("1").get().toInt()
         versionName = providers.gradleProperty("fieldnoteVersion").orElse("0.1").get()
     }
+    if (providers.gradleProperty("isolatedUiReview").isPresent) buildTypes.getByName("debug").applicationIdSuffix = ".uireview"
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -20,8 +22,23 @@ android {
 }
 kotlin { jvmToolchain(17) }
 dependencies {
+    debugImplementation("androidx.compose.ui:ui-tooling-preview:1.10.0")
+    debugImplementation("androidx.compose.ui:ui-tooling:1.10.0")
+    implementation("org.nanohttpd:nanohttpd:2.3.1")
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.12.0")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
     implementation("androidx.activity:activity-compose:1.12.4")
     implementation("androidx.compose.material3:material3:1.5.0")
 }
+val replayAssets = tasks.register<Sync>("prepareReplayAssets") {
+    from(rootProject.file("design/onboarding")) {
+        include("replay.html", "replay.css", "controls.css", "replay.js")
+        into("replay")
+    }
+    into(layout.buildDirectory.dir("generated/replayAssets"))
+}
+android.sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/replayAssets").get().asFile)
+tasks.named("preBuild").configure { dependsOn(replayAssets) }

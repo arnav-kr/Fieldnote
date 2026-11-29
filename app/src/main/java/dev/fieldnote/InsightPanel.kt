@@ -1,5 +1,7 @@
 package dev.fieldnote
 
+import androidx.compose.ui.draw.clip
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,7 +24,7 @@ fun InsightPanel(result: JSONObject, open: (Long) -> Unit) {
         ) {
             when (op) {
                 "explore_branch" -> {
-                    Heading("Alternative evenings")
+                    Heading("What happened on similar days")
                     Caption(
                         "Decision point · " + clock(result.optLong("anchor", result.getLong("to")))
                     )
@@ -36,13 +38,13 @@ fun InsightPanel(result: JSONObject, open: (Long) -> Unit) {
                                 clock(row.getLong("session_end")) +
                                 " → sleep " +
                                 clock(row.getLong("sleep_start")),
-                            Modifier.clickable { open(row.getLong("app_id")) }
+                            Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).clickable { open(row.getLong("app_id")) }
                                 .padding(vertical = 8.dp),
                         )
                     }
                 }
                 "compare_windows" -> {
-                    Heading("Window comparison")
+                    Heading("Earlier and later")
                     DayList("Earlier", result.getJSONArray("first_half"))
                     DayList("Later", result.getJSONArray("second_half"))
                 }
@@ -51,17 +53,17 @@ fun InsightPanel(result: JSONObject, open: (Long) -> Unit) {
                     DayList("Recorded days", result.getJSONArray("observed_days"))
                 }
                 "trace_sequence" -> {
-                    Heading("Episode sequence")
-                    Caption("Observations around the selected episode")
+                    Heading("Around this moment")
+                    Caption("What your phone recorded before and after")
                 }
                 "replay_as_of" -> {
-                    Heading("Historical replay")
-                    Caption("Only evidence received by the selected time")
+                    Heading("Your day up to this point")
+                    Caption("Shows what Fieldnote had recorded by this time")
                 }
                 else -> Heading("Recorded evidence")
             }
             if (evidence.length() > 0) {
-                TextButton(onClick = { expanded = !expanded }) {
+                FieldTextAction(onClick = { expanded = !expanded }) {
                     Text(
                         if (expanded) "Collapse observations"
                         else "See observations · " + evidence.length()
@@ -74,7 +76,7 @@ fun InsightPanel(result: JSONObject, open: (Long) -> Unit) {
                         Text(
                             clock(row.getLong("start")) + "   " + row.getString("title"),
                             Modifier.fillMaxWidth()
-                                .clickable { open(row.getLong("id")) }
+                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).clickable { open(row.getLong("id")) }
                                 .padding(vertical = 10.dp),
                         )
                     }
