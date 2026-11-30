@@ -114,6 +114,15 @@ class Journal(context: Context, databaseName: String = "fieldnote.db") : SQLiteO
             SQLiteDatabase.CONFLICT_IGNORE,
         )
 
+    /** Insert or update: used for hourly step totals, which grow as more data arrives. */
+    fun put(e: Event) {
+        writableDatabase.execSQL(
+            "INSERT INTO event(source,start,end,title,value,detail,seen) VALUES(?,?,?,?,?,?,?) " +
+                "ON CONFLICT(source,start,end,title,detail) DO UPDATE SET value=excluded.value",
+            arrayOf<Any?>(e.source, e.start, e.end, e.title, e.value, e.detail, e.seen)
+        )
+    }
+
     fun events(from: Long, to: Long, asOf: Long = Long.MAX_VALUE): List<Event> {
         return readableDatabase
             .rawQuery(

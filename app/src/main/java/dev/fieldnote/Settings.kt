@@ -92,6 +92,7 @@ fun ConnectionsScreen(
         save()
         runCatching {
                 c.startForegroundService(Intent(c, Collector::class.java))
+                p.edit().putBoolean("userPaused", false).apply()
                 running = true
                 if (firstUse) onReady()
             }
@@ -104,6 +105,7 @@ fun ConnectionsScreen(
     val phonePerms=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()){
         granted=c.getSystemService(AppOpsManager::class.java).unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS,Process.myUid(),c.packageName)==AppOpsManager.MODE_ALLOWED
         returnedSource="Phone activity";receipt++
+        if(granted && !running && !firstUse && goal.isNotBlank()) monitorPerms.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
     }
     val healthPerms =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -203,6 +205,7 @@ fun ConnectionsScreen(
             onClick = {
                 if (running) {
                     c.stopService(Intent(c, Collector::class.java))
+                    p.edit().putBoolean("userPaused", true).apply()
                     running = false
                 } else
                     monitorPerms.launch(

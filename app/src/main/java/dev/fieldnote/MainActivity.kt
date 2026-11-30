@@ -43,6 +43,19 @@ class MainActivity : ComponentActivity() {
         setContent { FieldTheme { Fieldnote(why, ::startBridge) } }
     }
 
+    // Bug 12c: after Phone activity was connected, monitoring often stayed "Paused" and users had to find
+    // Profile > Connected sources > Manage monitoring > Start. Now: whenever the app opens, if usage access is
+    // granted, a goal exists and the user did not pause it on purpose, monitoring starts by itself.
+    override fun onResume() {
+        super.onResume()
+        val p = prefs()
+        val usage = getSystemService(AppOpsManager::class.java).unsafeCheckOpNoThrow(
+            AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), packageName) == AppOpsManager.MODE_ALLOWED
+        if (usage && !Collector.active && !p.getBoolean("userPaused", false) && p.getString("goal", "").orEmpty().isNotBlank())
+            runCatching { startForegroundService(Intent(this, Collector::class.java)) }
+                .onFailure { p.edit().putString("error", it.message).apply() }
+    }
+
     fun startBridge() {
         (application as FieldnoteApp).startBridge()
     }
