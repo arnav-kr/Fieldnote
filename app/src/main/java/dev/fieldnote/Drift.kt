@@ -192,7 +192,7 @@ fun scoreDay(days: List<DaySignals>, index: Int): Pair<Double, List<SignalDrift>
  * Step 2: drift report for the most recent day that has data (oldest first, one entry per day, gaps allowed as
  * empty rows). Trailing empty days (e.g. today before anything synced) are skipped instead of reported as "learning".
  */
-fun evaluateDrift(days: List<DaySignals>, goal: String): DriftReport {
+fun evaluateDrift(days: List<DaySignals>, goal: String, goalSet: Set<Signal> = goalSignals(goal)): DriftReport {
     val last = days.indexOfLast { it.values.isNotEmpty() }
     if (last < 0) return DriftReport(days.lastOrNull()?.day ?: LocalDate.now(), DriftState.LEARNING, 0.0, 0, emptyList())
     val today = scoreDay(days, last) ?: return DriftReport(days[last].day, DriftState.LEARNING, 0.0, 0, emptyList())
@@ -209,7 +209,7 @@ fun evaluateDrift(days: List<DaySignals>, goal: String): DriftReport {
             score >= WATCH_AT -> DriftState.WATCH
             else -> DriftState.STEADY
         }
-    return DriftReport(days[last].day, state, score, inARow, parts, goalSignals(goal))
+    return DriftReport(days[last].day, state, score, inARow, parts, goalSet)
 }
 
 /** For the goal tips: the signal that measures success, and whether higher is better. */
@@ -231,8 +231,7 @@ data class GoalContrast(val outcome: Signal, val best: List<LocalDate>, val wors
  * Step 3: good days vs bad days. Splits the last 14 days with the outcome into the best 4 and worst 4,
  * and lists the other signals whose averages differ by at least one usual spread. Null with fewer than 8 days.
  */
-fun goalContrast(days: List<DaySignals>, goal: String, size: Int = 4): GoalContrast? {
-    val outcome = outcomeFor(goal)
+fun goalContrast(days: List<DaySignals>, goal: String, size: Int = 4, outcome: Signal = outcomeFor(goal)): GoalContrast? {
     val recent = days.takeLast(BASELINE_DAYS).filter { it.values[outcome] != null }
     if (recent.size < 2 * size) return null
     val ordered = recent.sortedBy { it.values.getValue(outcome) * if (outcome.worseWhenHigher) 1 else -1 }
