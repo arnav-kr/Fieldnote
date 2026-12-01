@@ -486,12 +486,21 @@ private fun changeText(st: WeekStat): Pair<String, Color> {
     return "$arrow $amount" to (if (worse) DriftC else SteadyC)
 }
 
+/**
+ * The day Replay shows, the same on the Today card and the Replay page: the 4 am to 4 am day that holds the latest
+ * record (just after midnight, or before anything synced this morning, that is still yesterday).
+ */
+internal fun replayDay(rows: List<Event>, today: java.time.LocalDate, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): java.time.LocalDate =
+    rows.filter { dayOf(it.start, zone) <= today }.maxOfOrNull { it.start }?.let { dayOf(it, zone) } ?: today
+
+@Composable
+internal fun replayDay(rows: List<Event>, demo: Boolean): java.time.LocalDate =
+    remember(rows, demo) { replayDay(rows, if (demo && rows.isNotEmpty()) date(rows.maxOf { it.end }) else java.time.LocalDate.now()) }
+
 /** The Replay invitation: the whole day as one strip (sleep, phone, moving), heart rate drawn on top. */
 @Composable
-internal fun ReplayHero(rows: List<Event>, day: java.time.LocalDate, open: () -> Unit) {
+internal fun ReplayHero(rows: List<Event>, shownDay: java.time.LocalDate, open: () -> Unit) {
     val zone = java.time.ZoneId.systemDefault()
-    // The 4 am to 4 am day that holds the latest record (just after midnight, that is still yesterday's day).
-    val shownDay = remember(rows, day) { rows.filter { dayOf(it.start, zone) <= day }.maxOfOrNull { it.start }?.let { dayOf(it, zone) } ?: day }
     val w = remember(shownDay) { dayWindow(shownDay, zone) }
     val dayRows = remember(rows, shownDay) { rows.filter { it.end >= w.first && it.start <= w.last } }
     val hearts = dayRows.filter { it.source == "heart" }.sortedBy { it.start }

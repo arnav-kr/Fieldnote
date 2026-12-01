@@ -110,7 +110,7 @@ private val shortDate=DateTimeFormatter.ofPattern("MMM d")
         val goal=prefs.getString("goal","").orEmpty()
         val summary=rememberNormalSummary(rows,goal,demo)
         if(summary!=null) WeekOverview(summary,open)
-        ReplayHero(rows,if(demo&&rows.isNotEmpty())date(rows.maxOf{it.end}) else LocalDate.now()){open("Replay")}
+        ReplayHero(rows,replayDay(rows,demo)){open("Replay")}
         if(summary!=null) StatusCard(summary){open("Twin")}
         if(rows.isEmpty()) Tile("Connect a source","Your timeline starts with the first record.",settings)
         val reports=remember(rows,demo){matchedResponses((if(demo) appHeartSampleEvents(LocalDate.now().minusDays(1),java.time.ZoneId.systemDefault()) else rows).sortedBy { it.start },"")}
