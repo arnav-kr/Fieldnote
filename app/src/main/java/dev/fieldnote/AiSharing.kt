@@ -95,8 +95,22 @@ fun habitLine(e: Event, level: ShareLevel, describe: (Event) -> String): String?
 /** On-phone log of everything sent to an AI, newest first, kept for the "See what was sent" button. */
 object SentLog {
     private val items = ArrayDeque<String>()
-    @Synchronized fun record(text: String) { items.addFirst(text); while (items.size > 30) items.removeLast() }
-    @Synchronized fun latest(): String = items.firstOrNull().orEmpty()
+    // The request made by the calling thread: several AI jobs can run at once (chat, the drift card, the goal reading),
+    // and "See what was sent" must show this reply's own request, not whichever was logged last.
+    private val mine = ThreadLocal<String>()
+    @Synchronized fun record(text: String) { items.addFirst(text); while (items.size > 30) items.removeLast(); mine.set(text) }
+    fun latest(): String = mine.get() ?: synchronized(this) { items.firstOrNull().orEmpty() }
+}
+
+/**
+ * Earlier chat turns an AI may see. Below FULL, Momo's own earlier replies stay on the phone: built-in summaries quote
+ * place names and event details that "Numbers and habits" promises not to send. The person's own earlier questions
+ * were already sent when they were asked, so HABITS keeps them for follow-ups. NUMBERS sends no history.
+ */
+fun sharedHistory(previous: List<Pair<String, String>>, level: ShareLevel): List<Pair<String, String>> = when (level) {
+    ShareLevel.FULL -> previous
+    ShareLevel.HABITS -> previous.filter { it.first == "user" }
+    ShareLevel.NUMBERS, ShareLevel.OFF -> emptyList()
 }
 
 /** The exact text of a request, as the provider receives it. */

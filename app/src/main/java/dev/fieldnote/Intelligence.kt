@@ -174,7 +174,8 @@ fun answer(
     var offline = false
     var follow = JSONArray()
     val history =
-        JSONArray(previous.takeLast(8).map { msg(it.first, it.second.take(1200)) }).put(msg("user", q.take(2000)))
+        JSONArray(sharedHistory(previous.takeLast(8).map { it.first to it.second }, level).map { msg(it.first, it.second.take(1200)) })
+            .put(msg("user", q.take(2000)))
     // The query-planning call sends only the question; it is skipped at "Numbers only" to send as little as possible.
     if (focused == null && c.aiAllowed() && level != ShareLevel.NUMBERS) {
         runCatching {
