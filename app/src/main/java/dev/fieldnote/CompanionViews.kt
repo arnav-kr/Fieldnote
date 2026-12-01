@@ -134,6 +134,7 @@ private val shortDate=DateTimeFormatter.ofPattern("MMM d")
                 Caption((if(demo&&rows.isNotEmpty())date(rows.maxOf{it.end}) else LocalDate.now()).format(shortDate)+" · Replay");Heading("Your day in a nutshell");Text("Places, phone activity and heart rate",color=Muted)
             }
         }
+        YourNormalCard(rows,goal,demo){open("Replay")}
         if(prefs.getBoolean("showMomoNote",true)){
             val finding=remember(rows,goal){weeklyFinding(rows,goal)}
             Surface(onClick={open("Patterns")},shape=RoundedCornerShape(22.dp),color=Color(0xffbeb5fc),contentColor=Color(0xff211d2a)){
