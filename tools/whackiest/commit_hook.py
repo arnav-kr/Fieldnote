@@ -380,7 +380,9 @@ Pick the prefix for the dominant intent of the change. {nudge}"""
     split = data.get("split") or None
     if split and not isinstance(split, list):
         split = [str(split)]
-    return {"prefix": prefix, "description": desc, "body": str(data.get("body") or "").strip(),
+    body = str(data.get("body") or "").strip()
+    body = body[:1].upper() + body[1:]  # models often start the body in lower case
+    return {"prefix": prefix, "description": desc, "body": body,
             "secondary": secondary, "split": split, "engine": f"gemini ({model})"}
 
 
