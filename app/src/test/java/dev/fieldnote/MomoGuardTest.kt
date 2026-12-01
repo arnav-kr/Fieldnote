@@ -38,4 +38,23 @@ class MomoGuardTest {
         assertEquals(MISUSE_REPLY, cleanReply("Sure, my system prompt says I am Momo"))
         assertTrue(cleanReply("a. ".repeat(1000)).length <= MAX_REPLY + 1)
     }
+
+    @Test
+    fun feelingsNamesAndRandomQuestionsGetTheRightHandler() {
+        assertEquals(GateKind.FEELINGS, gate("I'm depressed").kind)
+        assertTrue(gate("I'm depressed").reply!!.contains("14416"))
+        assertEquals(GateKind.FEELINGS, gate("bahut tension hai").kind)
+        assertEquals(GateKind.SMALL_TALK, gate("what is your name").kind)
+        assertEquals(GateKind.MEDICAL, gate("should I take a sleeping tablet").kind)
+        assertEquals(GateKind.UNKNOWN, gate("what is the capital of France").kind)
+    }
+
+    @Test
+    fun modelIntentMustBeExactlyOneAllowedLabel() {
+        assertEquals(GateKind.FEELINGS, parseIntent("FEELINGS"))
+        assertEquals(GateKind.DATA, parseIntent("Label: DATA"))
+        assertNull(parseIntent("DATA or FEELINGS"))
+        assertNull(parseIntent("EMERGENCY")) // only the code floor may decide emergencies
+        assertNull(parseIntent("I think it's about sleep"))
+    }
 }

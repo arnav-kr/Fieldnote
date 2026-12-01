@@ -127,12 +127,15 @@ fun answer(
     onText: (String) -> Unit,
 ): Insight {
     // Guardrails first (MomoGuard.kt): crisis, emergency and misuse never reach a model.
-    val checked = gate(q)
-    when (checked.kind) {
-        GateKind.CRISIS, GateKind.EMERGENCY, GateKind.MISUSE -> return Insight(checked.reply!!, emptyList(), JSONObject().put("guard", checked.kind.name))
-        GateKind.SMALL_TALK -> if (focused == null) return Insight(smallTalkReply(c, q), emptyList(), JSONObject().put("guard", checked.kind.name))
-        GateKind.DATA -> Unit
-    }
+    if (focused == null) {
+        val checked = route(c, q)
+        val guard = JSONObject().put("guard", checked.kind.name)
+        when (checked.kind) {
+            GateKind.DATA -> Unit
+            GateKind.SMALL_TALK, GateKind.FEELINGS -> return Insight(gentleReply(c, q, checked.kind), emptyList(), guard)
+            else -> return Insight(checked.reply ?: UNKNOWN_REPLY, emptyList(), guard)
+        }
+    } else hardFloor(q)?.let { return Insight(it.reply!!, emptyList(), JSONObject().put("guard", it.kind.name)) }
     @Suppress("NAME_SHADOWING") val q = q.take(MAX_QUESTION)
     val now = System.currentTimeMillis()
     val model = c.prefs().getString("model", "").orEmpty().trim()
