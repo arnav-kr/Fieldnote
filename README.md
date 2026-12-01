@@ -143,7 +143,7 @@ python qa/smoke.py emulator-PORT
 | [desktop](desktop/) | Desktop integrations |
 | [qa](qa/) | Device and emulator acceptance scripts |
 
-For development workflows, guidelines, and repository commit tooling (`tools/whackiest`), see [CONTRIBUTING.md](CONTRIBUTING.md) and [tools/whackiest/README.md](tools/whackiest/README.md).
+For development guidelines, workflows, and repository commit tooling (`tools/whackiest`), see [CONTRIBUTING.md](CONTRIBUTING.md) and [tools/whackiest/README.md](tools/whackiest/README.md).
 
 <!-- whackiest:keep license -->
 ## License
