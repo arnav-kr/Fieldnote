@@ -130,8 +130,9 @@ internal fun YourNormalCard(rows: List<Event>, goal: String, demo: Boolean, rewi
             val lite = ModelDownload.catalogue.first()
             val state = p.getString("transferState", "").orEmpty()
             transfer = if (p.getString("transferModel", "") == lite.sha && state.isNotBlank() && state != "Ready") "$state · ${p.getInt("transferPercent", 0)}%" else ""
-            if (!aiOn && localModelFile(c).isFile && p.getString("installedModelName", "") == lite.name) {
-                p.edit().putString("provider", Provider.DEVICE.name).putString("model", "").apply() // switch Momo to the phone model
+            // Switch Momo to the phone model only after a download started from this card, never over a choice made in Settings.
+            if (!aiOn && p.getBoolean("momoAutoSwitch", false) && localModelFile(c).isFile && p.getString("installedModelName", "") == lite.name) {
+                p.edit().putString("provider", Provider.DEVICE.name).putString("model", "").putBoolean("momoAutoSwitch", false).apply()
             }
             aiOn = c.provider() != Provider.SUMMARY
             kotlinx.coroutines.delay(1000)
@@ -145,10 +146,13 @@ internal fun YourNormalCard(rows: List<Event>, goal: String, demo: Boolean, rewi
         if (text.isBlank() || thinking) return
         thinking = true
         scope.launch {
-            val tagged = withContext(Dispatchers.IO) { tagReply(c, text, moved) }
-            if (!demo) withContext(Dispatchers.IO) { Journal.get(c).add(contextEvent(driftStart, driftEnd, tagged.tag, text, moved)) }
-            answered = tagged
-            thinking = false
+            try {
+                val tagged = withContext(Dispatchers.IO) { tagReply(c, text, moved) }
+                if (!demo) withContext(Dispatchers.IO) { runCatching { Journal.get(c).add(contextEvent(driftStart, driftEnd, tagged.tag, text, moved)) } }
+                answered = tagged
+            } finally {
+                thinking = false
+            }
         }
     }
 
@@ -182,7 +186,7 @@ internal fun YourNormalCard(rows: List<Event>, goal: String, demo: Boolean, rewi
                     if (!aiOn) {
                         Caption("Momo is matching words right now, not understanding them. Get Momo's on-phone AI (${ModelDownload.catalogue.first().size / 1_000_000} MB, use Wi-Fi). It runs offline and nothing leaves your phone.")
                         if (transfer.isNotBlank()) Caption(transfer)
-                        else FieldTextAction({ ModelTransferService.command(c, ModelDownload.catalogue.first().sha) }) { Text("Download Momo's on-phone AI") }
+                        else FieldTextAction({ c.prefs().edit().putBoolean("momoAutoSwitch", true).apply(); ModelTransferService.command(c, ModelDownload.catalogue.first().sha) }) { Text("Download Momo's on-phone AI") }
                     }
                     if (memory != null)
                         Text("Last time this happened (${java.time.Instant.ofEpochMilli(memory.when_).atZone(zone).toLocalDate().format(dayMonth)}), you said: “${memory.reply}”. Is it ${memory.tag.label.lowercase()} again?")
