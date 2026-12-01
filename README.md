@@ -24,13 +24,13 @@ Fieldnote addresses **Problem Statement 3: Know Thyself** (*Your data. Your inte
 - **Flexible AI Inference:** Query history using built-in offline summaries, on-device LiteRT-LM models, local Ollama endpoints, or remote cloud providers.
 - **Assistant Sharing via MCP:** Expose scoped timeline queries to Model Context Protocol (MCP) clients locally or through a self-hosted HTTPS gateway.
 
-## Mobile Architecture
+## Mobile Application & Architecture
 
-### Requirements & Environment
-- **Platform:** Android 14+ (`minSdk 34`, `targetSdk 36`, `compileSdk 37`).
+### Environment & Requirements
+- **Target OS & Devices:** Android 14+ (`minSdk 34`, `targetSdk 36`, `compileSdk 37`).
 - **Stack:** Kotlin, Jetpack Compose with Material Expressive theme, LiteRT-LM (`0.12.0`), JDK 17, Android SDK 37. Package: `dev.fieldnote.companion`.
 
-### Application Architecture
+### Architecture & System Services
 - **Local Storage (`Journal`):** SQLite database (`fieldnote.db`) recording `event` entries (source, time interval, title, metric value, details) and chat history.
 - **Background Collection (`Collector`):** Foreground service tracking foreground apps via `UsageStatsManager`, location fixes via `LocationManager`, and phone posture via `SensorManager`.
 - **System Services:** `MapsVisitsService` accessibility service extracts timeline visits from Google Maps; `GoogleActivityJob` runs scheduled background imports of Google activity.
@@ -66,7 +66,7 @@ While monitoring runs and a goal is set, Fieldnote reviews the current app sessi
 - Users can log feedback (**Tense**, **Absorbed**, **Moving**), snooze check-ins for two hours, or mute prompts for that app.
 
 ### Privacy & Data Ownership
-- All event collection and analysis remain stored in the local SQLite database.
+- All event collection and analysis remain stored in the local SQLite database (`fieldnote.db`).
 - External assistant access is gated by token grants with configurable source scopes, day limits, and location precision toggles.
 - Remote assistant sharing uses an outbound HTTPS long poll to a self-hosted gateway, avoiding inbound open ports on the phone.
 
@@ -80,9 +80,9 @@ While monitoring runs and a goal is set, Fieldnote reviews the current app sessi
 - **On this phone:** LiteRT-LM Android SDK running on CPU. Offers Qwen3 0.6B (614 MB) or Qwen2.5 1.5B Instruct downloads via `ModelTransferService`, or user-imported `.litertlm` files.
 - **Remote Providers:** Configurable endpoints for **Ollama server**, **OpenAI / compatible API**, **Google Gemini**, and **Anthropic Claude**. API keys are encrypted locally using the Android Keystore.
 
-### Investigation & Inference Pipeline
-1. **Planning:** Questions are classified into investigation operations (`find_episodes`, `compare_windows`, `trace_sequence`, `trend`, `replay_as_of`, `explore_branch`).
-2. **Local Investigation:** The operation executes against `fieldnote.db` to pull matching events, calculate baseline metrics, and filter evidence.
+### Prompt Data & Inference Pipeline
+1. **Planning:** User questions are classified into investigation operations (`find_episodes`, `compare_windows`, `trace_sequence`, `trend`, `replay_as_of`, `explore_branch`).
+2. **Local Investigation:** The operation executes against `fieldnote.db` to pull matching events, calculate baseline metrics, and filter evidence. Prompts are constructed directly from these queried events and user chat history.
 3. **Synthesis:** Calculated results and formatted event timelines are passed to the selected model with strict system instructions to distinguish observations from interpretations and avoid JSON in final replies.
 
 ### Limitations
@@ -90,37 +90,33 @@ While monitoring runs and a goal is set, Fieldnote reviews the current app sessi
 - Heart rate and app usage correlations reflect observational history and cannot establish direct causality or account for unrecorded physical exertion.
 - The repository does not include model training datasets or benchmark evaluation metrics.
 
-## Running Locally
+## Developer Tools & Integrations
 
+### Data Source Integrations
+- **Health Connect:** In **Connections**, select **Connect Health Connect** and grant read access to sleep, steps, and heart rate records.
+- **Google Activity and Places:** Use **Connect Google activity** to authenticate and schedule background reads of Google activity via `GoogleActivityJob`. Use **Enable live places** for real-time visit tracking, or **Import Google or Maps JSON** for historical JSON exports. Advanced activity collection tools are available in `desktop/scrape_activity.py`.
+- **AI Providers:** In **Connections → How Fieldnote answers**, configure offline summaries, download/import LiteRT-LM models under **On this phone**, or set up remote endpoints (Ollama, OpenAI, Gemini, Claude). **Test and use this option** verifies endpoint connectivity before saving.
+
+### Assistant Integrations & MCP Gateway
+- Local MCP clients connect to `http://127.0.0.1:43828/mcp` using a bearer token generated under **Share with another assistant**.
+- Desktop stdio clients can forward port 43827 via ADB and run `desktop/mcp_server.py` with `FIELDNOTE_TOKEN`:
+  ```sh
+  python desktop/mcp_server.py
+  ```
+- Remote assistants connect via the self-hosted gateway in [gateway/README.md](gateway/README.md) (`gateway/server.mjs`), which requires Node.js 22+ and environment configuration (`PUBLIC_ORIGIN`, `OAUTH_ISSUER`, `OAUTH_INTROSPECTION_URL`, `INTROSPECTION_CLIENT_ID`, `INTROSPECTION_SECRET`, `OAUTH_SUBJECT`, `OAUTH_CLIENT_ID`, `PHONE_KEY`, `PORT`).
+
+## Setup, Build and Tests
+
+### Building and Running
 Open the project in Android Studio with JDK 17 and Android SDK 37. Connect an Android 14+ device and run the app, or install the debug build from the terminal:
 
 ```sh
 ./gradlew :app:installDebug
 ```
 
-On Windows, use `gradlew.bat`. Open **Connections**, set a goal, grant usage access and start monitoring.
+On Windows, use `gradlew.bat`. Open **Connections**, set a goal, grant usage access, and start monitoring.
 
-## Integrations
-
-### Health Connect
-In **Connections**, select **Connect Health Connect** and grant read access to the records you want to include. Fieldnote reads sleep, steps and heart rate recorded by compatible apps and wearables.
-
-### AI Providers
-Open **Connections → How Fieldnote answers**. Built-in summaries work offline. Choose **On this phone** to download the 614 MB Qwen model or import a compatible LiteRT-LM file. The download resumes after interruption and verifies the model checksum.
-
-For Ollama or an OpenAI-compatible server, enter its reachable HTTPS address and model ID. Gemini and Claude accept their own model IDs and API keys. **Test and use this option** sends a short connection test before saving the provider. Remote providers receive the recent chat and selected evidence when you ask a question.
-
-### External Assistants
-Choose data sources, history and location precision under **Share with another assistant**. Local MCP clients use `http://127.0.0.1:43828/mcp` and the grant as a bearer token. Remote clients can use the [self-hosted HTTPS gateway](gateway/README.md). Revoke a grant in Connections.
-
-For existing desktop stdio clients, forward port 43827 with ADB and run `desktop/mcp_server.py` with the grant in `FIELDNOTE_TOKEN`.
-
-### Google Activity and Places
-**Connect Google activity** opens the phone connector. After sign-in, choose **Use activity from this account**. Android schedules periodic reads of recent visible entries. Connection status shows the latest successful check. Signed-in pages and background scheduling vary by account and device.
-
-**Enable live places** records visits and journeys while monitoring runs. Use **Import Google or Maps JSON** to import historical exports. The desktop activity collector remains available under **Advanced connections**.
-
-## Build and Test
+### Test Suites
 
 ```sh
 # Unit tests, lint, and debug assembly
@@ -147,7 +143,7 @@ python qa/smoke.py emulator-PORT
 | [desktop](desktop/) | Desktop integrations |
 | [qa](qa/) | Device and emulator acceptance scripts |
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for development workflows and verification steps.
+For development workflows, guidelines, and repository commit tooling (`tools/whackiest`), see [CONTRIBUTING.md](CONTRIBUTING.md) and [tools/whackiest/README.md](tools/whackiest/README.md).
 
 <!-- whackiest:keep license -->
 ## License
