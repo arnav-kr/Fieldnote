@@ -186,7 +186,7 @@ def path_categories(change: FileChange) -> dict[str, float]:
     name, ext = p.name, p.suffix
     stem = p.stem
     scores: dict[str, float] = defaultdict(float)
-    if ext in DOC_EXT or stem in DOC_NAMES or "docs" in parts or "doc" in parts:
+    if ext in DOC_EXT or (stem in DOC_NAMES and ext in DOC_EXT | {""}) or parts & {"docs", "doc"}:
         scores["scribble"] += 3
     if (parts & {"test", "tests", "__tests__", "spec", "androidtest", "qa", "e2e"}
             or re.search(r"(^test_|_test\.|\.test\.|\.spec\.|test\.kt$|tests?\.py$|test\.java$)", name)):
