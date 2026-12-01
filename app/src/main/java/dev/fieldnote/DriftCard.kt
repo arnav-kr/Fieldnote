@@ -21,7 +21,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Everything the "Your normal" card needs, worked out away from the UI thread. */
-internal data class NormalSummary(val report: DriftReport, val contrast: GoalContrast?, val daysWithData: Int)
+internal data class NormalSummary(val report: DriftReport, val contrast: GoalContrast?, val daysWithData: Int, val trends: List<LongTrend>? = null)
 
 internal fun normalSummary(events: List<Event>, goal: String, today: LocalDate, zone: ZoneId, read: Pair<Signal, Set<Signal>>? = null): NormalSummary {
     val days = dailySignals(events, dayRange(today.minusDays(27), today), zone)
@@ -66,8 +66,10 @@ internal fun YourNormalCard(rows: List<Event>, goal: String, demo: Boolean, rewi
     val summary by produceState<NormalSummary?>(null, rows, goal, demo) {
         value = withContext(Dispatchers.Default) {
             val read = runCatching { withContext(Dispatchers.IO) { readGoal(c, goal) } }.getOrNull()
-            if (demo) normalSummary(driftSampleEvents(today, zone), goal, today, zone, read)
-            else normalSummary(rows, goal, today, zone, read)
+            if (demo) {
+                val long = dailySignals(longSampleEvents(today, zone), dayRange(today.minusDays(TREND_PAST_TO - 1L), today), zone)
+                normalSummary(driftSampleEvents(today, zone), goal, today, zone, read).copy(trends = longTrends(long))
+            } else normalSummary(rows, goal, today, zone, read) // the home screen loads 30 days: too short for the long check
         }
     }
     val s = summary ?: return
@@ -85,6 +87,22 @@ internal fun YourNormalCard(rows: List<Event>, goal: String, demo: Boolean, rewi
     var answered by remember(report.day, report.state) { mutableStateOf<TaggedReply?>(null) }
     var thinking by remember { mutableStateOf(false) }
     var reply by remember { mutableStateOf("") }
+    // On-phone AI status: Momo understands words with a model on this phone, or falls back to word matching.
+    var aiOn by remember { mutableStateOf(c.provider() != Provider.SUMMARY) }
+    var transfer by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        while (true) {
+            val p = c.prefs()
+            val lite = ModelDownload.catalogue.first()
+            val state = p.getString("transferState", "").orEmpty()
+            transfer = if (p.getString("transferModel", "") == lite.sha && state.isNotBlank() && state != "Ready") "$state · ${p.getInt("transferPercent", 0)}%" else ""
+            if (!aiOn && localModelFile(c).isFile && p.getString("installedModelName", "") == lite.name) {
+                p.edit().putString("provider", Provider.DEVICE.name).putString("model", "").apply() // switch Momo to the phone model
+            }
+            aiOn = c.provider() != Provider.SUMMARY
+            kotlinx.coroutines.delay(1000)
+        }
+    }
     val pastAnswers = if (demo) listOf(demoMemory(today, zone)) else rows.filter { it.source == "context" }
     val alreadyAnswered = !demo && pastAnswers.any { it.end >= driftStart && it.start <= driftEnd }
     val memory = rememberedContext(pastAnswers, moved, driftStart)
@@ -127,6 +145,11 @@ internal fun YourNormalCard(rows: List<Event>, goal: String, demo: Boolean, rewi
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Momo(Modifier.size(28.dp)); Text("Momo", fontWeight = FontWeight.SemiBold, color = Lilac)
                     }
+                    if (!aiOn) {
+                        Caption("Momo is matching words right now, not understanding them. Get Momo's on-phone AI (${ModelDownload.catalogue.first().size / 1_000_000} MB, use Wi-Fi). It runs offline and nothing leaves your phone.")
+                        if (transfer.isNotBlank()) Caption(transfer)
+                        else FieldTextAction({ ModelTransferService.command(c, ModelDownload.catalogue.first().sha) }) { Text("Download Momo's on-phone AI") }
+                    }
                     if (memory != null)
                         Text("Last time this happened (${java.time.Instant.ofEpochMilli(memory.when_).atZone(zone).toLocalDate().format(dayMonth)}), you said: “${memory.reply}”. Is it ${memory.tag.label.lowercase()} again?")
                     val done = answered
@@ -147,6 +170,13 @@ internal fun YourNormalCard(rows: List<Event>, goal: String, demo: Boolean, rewi
                         }
                     }
                 }
+            }
+            HorizontalDivider(color = Line)
+            Caption("Long-term check · monthly")
+            when {
+                s.trends == null -> Text("Starts after about 6 months of data. It compares this month with you 4 to 6 months ago, so slow changes the daily check absorbs still get noticed.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                s.trends.isEmpty() -> Text("No slow changes compared with 4 to 6 months ago.", color = Muted)
+                else -> s.trends.forEach { Text(trendText(it), color = Watch) }
             }
             val tip = s.contrast?.differences?.firstOrNull()
             if (tip != null) {

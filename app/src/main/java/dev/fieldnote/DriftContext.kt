@@ -35,11 +35,17 @@ fun keywordTag(reply: String): LifeTag {
     return LifeTag.entries.firstOrNull { tag -> tag.keywords.any(::has) } ?: LifeTag.UNSURE
 }
 
-/** Accepts only {"tag": "<one of LifeTag>"} somewhere in the model's text. Anything else is rejected (null). */
+/**
+ * Accepts only a tag from the fixed list: {"tag": "<NAME>"}, or (small on-phone models sometimes skip the JSON)
+ * a reply that names exactly one tag. Anything else is rejected (null).
+ */
 fun parseTag(raw: String): LifeTag? {
-    val json = Regex("\\{[^{}]*\\}").find(raw)?.value ?: return null
-    val name = runCatching { JSONObject(json).getString("tag").trim().uppercase() }.getOrNull() ?: return null
-    return LifeTag.entries.firstOrNull { it.name == name }
+    Regex("\\{[^{}]*\\}").find(raw)?.value?.let { json ->
+        val name = runCatching { JSONObject(json).getString("tag").trim().uppercase() }.getOrNull()
+        return LifeTag.entries.firstOrNull { it.name == name }
+    }
+    val upper = raw.uppercase()
+    return LifeTag.entries.filter { Regex("(?<![A-Z_])" + it.name + "(?![A-Z_])").containsMatchIn(upper) }.singleOrNull()
 }
 
 /** Accepts only {"outcome": SIGNAL, "watch": [SIGNAL, ...]} using known signal names. */
@@ -68,9 +74,15 @@ data class TaggedReply(val tag: LifeTag, val byAi: Boolean)
 /** The AI's job: understand a free-text answer. Blocking: call off the main thread. */
 fun tagReply(c: Context, reply: String, moved: List<Signal>): TaggedReply {
     val system =
-        "You label why someone's daily habits changed, from their own words (any language). " +
+        "You label why someone's daily habits changed, from their own words in any language (English, Hindi, Hinglish, Kannada). " +
             "Reply with JSON only: {\"tag\": \"ONE_OF\"} where ONE_OF is one of: " + LifeTag.entries.joinToString { it.name } +
-            ". Use UNSURE if the reply does not say. Do not explain."
+            ". Use UNSURE if the reply does not say. Do not explain.\n" +
+            "Examples:\n" +
+            "\"mid-sems are going on\" -> {\"tag\": \"EXAMS_OR_WORK\"}\n" +
+            "\"bukhar hai since monday\" -> {\"tag\": \"ILLNESS\"}\n" +
+            "\"cousin's shaadi this week\" -> {\"tag\": \"EVENT\"}\n" +
+            "\"started going to the gym\" -> {\"tag\": \"EXERCISE\"}\n" +
+            "\"nothing really\" -> {\"tag\": \"NOTHING\"}"
     val raw = askModel(c, system, "Signals that changed: ${moved.joinToString { it.label }}. Their answer: \"${reply.take(400)}\"")
     val ai = raw?.let(::parseTag)
     return if (ai != null) TaggedReply(ai, true) else TaggedReply(keywordTag(reply), false)
