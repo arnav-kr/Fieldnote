@@ -102,7 +102,16 @@ fun FieldTheme(content: @Composable () -> Unit) {
         labelMedium = base.labelMedium.copy(fontFamily = font, letterSpacing = 0.sp),
         labelSmall = base.labelSmall.copy(fontFamily = font, letterSpacing = 0.sp),
     )
-    MaterialExpressiveTheme(colorScheme = colors, typography = type, content = content)
+    val pal = if (FieldAppearance.lightScreen) LightPalette else DarkPalette
+    val scheme = if (!pal.light) colors else lightColorScheme(
+        primary = pal.accent, onPrimary = Color.White, secondary = pal.sleep, tertiary = pal.move, error = pal.bad,
+        primaryContainer = Color(0xffe9e4ff), secondaryContainer = pal.surfaceHigh,
+        surface = pal.canvas, background = pal.canvas, surfaceContainer = pal.surface, onSurface = pal.ink,
+        onSurfaceVariant = pal.muted, outlineVariant = pal.hairline,
+    )
+    CompositionLocalProvider(LocalFieldPalette provides pal) {
+        MaterialExpressiveTheme(colorScheme = scheme, typography = type, content = content)
+    }
 }
 
 @Composable
@@ -289,6 +298,9 @@ fun Fieldnote(notification: Int, startBridge: () -> Unit) {
         transition.snapTo(.75f)
         transition.animateTo(1f,androidx.compose.animation.core.tween(180))
     }
+    // Screens moved to the light design (Today so far) switch the whole shell to the light palette.
+    val lightScreen = FieldAppearance.prefersLight(c) && tab == "Now" && !settings && !welcome && !firstSetup && focused == null
+    SideEffect { FieldAppearance.lightScreen = lightScreen }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
         snackbarHost = { SnackbarHost(snack) },

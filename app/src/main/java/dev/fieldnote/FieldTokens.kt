@@ -4,7 +4,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -15,25 +17,70 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/* Fieldnote design tokens, from DESIGN.md. New and polished screens use these instead of literal values. */
+/* Fieldnote design tokens, from DESIGN.md. Two palettes: Light (default, clean like a health app, with bold
+ * saturated accents) and Dark (the original look). Screens read colours through FieldColors, so they follow. */
+internal data class FieldPalette(
+    val light: Boolean,
+    val canvas: Color, val surface: Color, val surfaceHigh: Color, val hairline: Color,
+    val ink: Color, val muted: Color, val faint: Color, val darkInk: Color, val accent: Color,
+    val sleep: Color, val move: Color, val phone: Color, val heart: Color,
+    val good: Color, val bad: Color, val dock: Color,
+    /** The hero gradient (Replay): bold, Wrapped-style. */
+    val hero: List<Color>, val onHero: Color,
+)
+
+internal val LightPalette = FieldPalette(
+    light = true,
+    canvas = Color(0xfff4f4f7), surface = Color.White, surfaceHigh = Color(0xffeeeef3), hairline = Color(0xffe3e3ea),
+    ink = Color(0xff111114), muted = Color(0xff5d5d66), faint = Color(0xff8a8a94), darkInk = Color(0xff111114), accent = Color(0xff6c4dff),
+    sleep = Color(0xff5b4dff), move = Color(0xff00b36b), phone = Color(0xffff7a00), heart = Color(0xffff2d6f),
+    good = Color(0xff008f55), bad = Color(0xffe0245e), dock = Color.White,
+    hero = listOf(Color(0xff5b2cff), Color(0xffc13cff), Color(0xffff4f81), Color(0xffff9a3c)), onHero = Color.White,
+)
+
+internal val DarkPalette = FieldPalette(
+    light = false,
+    canvas = Color(0xff090909), surface = Color(0xff1b1b1d), surfaceHigh = Color(0xff242426), hairline = Color(0xff2e2e32),
+    ink = Color(0xfffaf9f5), muted = Color(0xffb9bab6), faint = Color(0xff7d7e84), darkInk = Color(0xff161619), accent = Color(0xffbeb5fc),
+    sleep = Color(0xffa6aeff), move = Color(0xff88dcba), phone = Color(0xffffcd90), heart = Color(0xff9edde3),
+    good = Color(0xff88dcba), bad = Color(0xffffa2cd), dock = Color(0xff161617),
+    hero = listOf(Color(0xff1d1a2b), Color(0xff1d1a2b)), onHero = Color(0xfffaf9f5),
+)
+
+internal val LocalFieldPalette = staticCompositionLocalOf { DarkPalette }
+
+/** Which palette the app shows. Light is the default; "uiTheme" = "dark" keeps the original look. */
+internal object FieldAppearance {
+    /** Set by the app shell: true while a screen that has been moved to the light design is showing. */
+    var lightScreen by mutableStateOf(false)
+    fun prefersLight(c: android.content.Context) = c.prefs().getString("uiTheme", "light") != "dark"
+}
+
 internal object FieldColors {
-    val Canvas = Color(0xff090909)
-    val Surface = Color(0xff1b1b1d)
-    val SurfaceHigh = Color(0xff242426)
-    val Hairline = Color(0xff2e2e32)
-    val Ink = Color(0xfffaf9f5)
-    val Muted = Color(0xffb9bab6)
-    val Faint = Color(0xff7d7e84)
-    val DarkInk = Color(0xff161619)
-    val Lilac = Color(0xffbeb5fc)
-    val ReplayTint = Color(0xff1d1a2b)
-    val Sleep = Color(0xffa6aeff)
-    val Move = Color(0xff88dcba)
-    val Phone = Color(0xffffcd90)
-    val Heart = Color(0xff9edde3)
-    val Steady = Color(0xff88dcba)
-    val Watch = Color(0xffffcd90)
-    val Drift = Color(0xffffa2cd)
+    private val p @Composable get() = LocalFieldPalette.current
+    val Canvas @Composable get() = p.canvas
+    val Surface @Composable get() = p.surface
+    val SurfaceHigh @Composable get() = p.surfaceHigh
+    val Hairline @Composable get() = p.hairline
+    val Ink @Composable get() = p.ink
+    val Muted @Composable get() = p.muted
+    val Faint @Composable get() = p.faint
+    val DarkInk @Composable get() = p.darkInk
+    val Lilac @Composable get() = p.accent
+    val Sleep @Composable get() = p.sleep
+    val Move @Composable get() = p.move
+    val Phone @Composable get() = p.phone
+    val Heart @Composable get() = p.heart
+    val Good @Composable get() = p.good
+    val Bad @Composable get() = p.bad
+}
+
+/** White card with a soft shadow in light mode; a bordered dark card in dark mode. */
+@Composable
+internal fun Modifier.fieldCard(shape: androidx.compose.ui.graphics.Shape = FieldShapes.Tile): Modifier {
+    val p = LocalFieldPalette.current
+    return if (p.light) this.shadow(10.dp, shape, ambientColor = Color(0x22000000), spotColor = Color(0x1a1b1060))
+    else this.border(1.dp, p.hairline, shape)
 }
 
 internal object FieldSpace { val xs = 4.dp; val s = 8.dp; val m = 12.dp; val l = 16.dp; val xl = 20.dp; val group = 28.dp }
@@ -69,13 +116,14 @@ internal fun SectionHeader(title: String, trailing: String? = null) {
 
 /** Primary pill button: 48 dp tall, ripple, optional play glyph drawn to size (no font glyphs). */
 @Composable
-internal fun FieldPrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, play: Boolean = false) {
+internal fun FieldPrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, play: Boolean = false,
+    container: Color = FieldColors.Lilac, content: Color = if (LocalFieldPalette.current.light) Color.White else FieldColors.DarkInk) {
     Button(onClick, modifier.heightIn(min = 48.dp), shape = FieldShapes.Pill,
-        colors = ButtonDefaults.buttonColors(containerColor = FieldColors.Lilac, contentColor = FieldColors.DarkInk),
+        colors = ButtonDefaults.buttonColors(containerColor = container, contentColor = content),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)) {
         if (play) {
             Canvas(Modifier.size(12.dp)) {
-                drawPath(Path().apply { moveTo(size.width * .15f, 0f); lineTo(size.width, size.height / 2); lineTo(size.width * .15f, size.height); close() }, FieldColors.DarkInk)
+                drawPath(Path().apply { moveTo(size.width * .15f, 0f); lineTo(size.width, size.height / 2); lineTo(size.width * .15f, size.height); close() }, content)
             }
             Spacer(Modifier.width(10.dp))
         }
@@ -94,13 +142,15 @@ internal fun FieldPill(text: String, color: Color, modifier: Modifier = Modifier
 /** A 7-bar mini chart: one bar per day, the latest one solid. Missing days are a short faint stub. */
 @Composable
 internal fun MiniBars(values: List<Double?>, color: Color, modifier: Modifier = Modifier) {
+    val empty = FieldColors.Hairline
+    val faded = if (LocalFieldPalette.current.light) .28f else .38f
     Canvas(modifier) {
         if (values.isEmpty()) return@Canvas
         val max = values.filterNotNull().maxOrNull()?.takeIf { it > 0 } ?: 1.0
         val gap = 4.dp.toPx(); val w = (size.width - gap * (values.size - 1)) / values.size
         values.forEachIndexed { i, v ->
             val h = if (v == null) 3.dp.toPx() else (size.height * (v / max)).toFloat().coerceAtLeast(4.dp.toPx())
-            val c = if (v == null) FieldColors.Hairline else if (i == values.lastIndex) color else color.copy(alpha = .38f)
+            val c = if (v == null) empty else if (i == values.lastIndex) color else color.copy(alpha = faded)
             drawRoundRect(c, Offset(i * (w + gap), size.height - h), androidx.compose.ui.geometry.Size(w, h), androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()))
         }
     }

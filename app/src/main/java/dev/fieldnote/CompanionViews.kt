@@ -72,13 +72,14 @@ import kotlin.math.roundToInt
     val names=listOf("Today","Twin","Discover","Momo","You")
     val icons=listOf(R.drawable.nav_home to R.drawable.nav_home_fill,R.drawable.nav_patterns to R.drawable.nav_patterns_fill,
         R.drawable.nav_discover to R.drawable.nav_discover_fill,R.drawable.nav_ask to R.drawable.nav_ask_fill,R.drawable.nav_you to R.drawable.nav_you_fill)
-    Surface(color=Color(0xff161617)) {
+    val pal=LocalFieldPalette.current
+    Surface(color=pal.dock,shadowElevation=if(pal.light)8.dp else 0.dp) {
         Column { HorizontalDivider(); Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical=4.dp)) {
             routes.forEachIndexed { i,key ->
                 val active=key==tab || key=="Now" && tab !in routes
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable{open(key)}.padding(vertical=6.dp).semantics{contentDescription=names[i]},horizontalAlignment=Alignment.CenterHorizontally) {
-                    Icon(painterResource(if(active) icons[i].second else icons[i].first),null,Modifier.size(22.dp),tint=if(active)Color.White else Color.Gray)
-                    Text(names[i],fontSize=11.sp,color=if(active)Color.White else Color.Gray,fontWeight=if(active)FontWeight.SemiBold else FontWeight.Normal)
+                    Icon(painterResource(if(active) icons[i].second else icons[i].first),null,Modifier.size(22.dp),tint=if(active)pal.ink else pal.faint)
+                    Text(names[i],fontSize=11.sp,color=if(active)pal.ink else pal.faint,fontWeight=if(active)FontWeight.SemiBold else FontWeight.Normal)
                 }
             }
         }}

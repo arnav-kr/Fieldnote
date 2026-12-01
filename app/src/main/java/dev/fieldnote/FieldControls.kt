@@ -109,7 +109,7 @@ internal val Muted=Color(0xffb9bab6)
 @Composable internal fun FieldTextAction(onClick:()->Unit,modifier:Modifier=Modifier,enabled:Boolean=true,content:@Composable ()->Unit){
     Box(modifier.clip(RoundedCornerShape(15.dp)).clickable(enabled=enabled,role=Role.Button,onClick=onClick)
         .heightIn(min=48.dp).padding(horizontal=12.dp),contentAlignment=Alignment.Center){
-        CompositionLocalProvider(LocalContentColor provides if(enabled)Lilac else Muted){content()}
+        CompositionLocalProvider(LocalContentColor provides if(enabled)LocalFieldPalette.current.accent else LocalFieldPalette.current.muted){content()}
     }
 }
 @Composable internal fun FieldSwitch(checked:Boolean,change:(Boolean)->Unit){
