@@ -234,12 +234,11 @@ internal fun TwinRadar(points: List<TwinPoint>, modifier: Modifier = Modifier) {
         fun hex(r: Float) = Path().apply { points.indices.forEach { i -> val p = at(i, r); if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) }; close() }
         drawPath(hex(big), Hairline, style = Stroke(1.dp.toPx()))
         points.indices.forEach { i -> drawLine(Hairline, c, at(i, big), 1.dp.toPx()) }
-        val band = Path().apply { fillType = PathFillType.EvenOdd; addPath(hex(radius(1.0))); addPath(hex(radius(-1.0))) }
-        drawPath(band, SteadyC.copy(alpha = .22f))
-        drawPath(hex(radius(0.0)), SteadyC.copy(alpha = .5f), style = Stroke(1.dp.toPx()))
+        // Your normal: one solid, regular shape. Recent days: a pink outline on top. Inward = less, outward = more.
+        drawPath(hex(radius(0.0)), SteadyC.copy(alpha = .35f))
+        drawPath(hex(radius(0.0)), SteadyC, style = Stroke(2.dp.toPx(), join = StrokeJoin.Round))
         val you = Path().apply { points.forEachIndexed { i, p -> val o = at(i, radius(p.z)); if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) }; close() }
-        drawPath(you, DriftC.copy(alpha = .14f))
-        drawPath(you, DriftC, style = Stroke(2.5.dp.toPx(), join = StrokeJoin.Round))
+        drawPath(you, DriftC, style = Stroke(3.dp.toPx(), join = StrokeJoin.Round))
         points.forEachIndexed { i, p ->
             drawCircle(if (p.outside) DriftC else Ink, 4.dp.toPx(), at(i, radius(p.z)))
             val style = TextStyle(color = if (p.outside) Ink else Muted, fontSize = 12.sp, fontWeight = if (p.outside) FontWeight.Bold else FontWeight.Normal)
@@ -262,56 +261,66 @@ internal fun TwinPage(rows: List<Event>, prefs: SharedPreferences, demo: Boolean
             EmptyNote("Getting to know you", "Day ${s.daysWithData.coerceAtMost(14)} of 14. Your twin appears once there are 5 days of data.")
             return@Column
         }
-        val base = remember(s) { twinPoints(s.days) }
-        val sleepPoint = base.find { it.signal == Signal.SLEEP }
-        val sleepNow = sleepPoint?.recent
-        var sleep by remember(sleepNow) { mutableFloatStateOf((sleepNow ?: 7.0).toFloat()) }
-        val shown = base.map { if (it.signal == Signal.SLEEP && sleepNow != null) it.copy(recent = sleep.toDouble()) else it }
-
+        val points = remember(s) { twinPoints(s.days) }
         InsightCard {
+            Heading("Your normal vs the last 3 days")
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(12.dp).background(SteadyC.copy(alpha = .5f), RoundedCornerShape(3.dp))); Text("  Your twin", style = MaterialTheme.typography.labelMedium, color = Muted)
+                Box(Modifier.size(12.dp).background(SteadyC, RoundedCornerShape(3.dp))); Text("  Your normal", style = MaterialTheme.typography.labelMedium, color = Muted)
                 Spacer(Modifier.width(16.dp))
-                Box(Modifier.width(16.dp).height(3.dp).background(DriftC)); Text("  You, last 3 days", style = MaterialTheme.typography.labelMedium, color = Muted)
+                Box(Modifier.width(16.dp).height(3.dp).background(DriftC)); Text("  Last 3 days", style = MaterialTheme.typography.labelMedium, color = Muted)
             }
-            TwinRadar(shown, Modifier.fillMaxWidth().height(290.dp).semantics {
-                contentDescription = "Radar: " + shown.joinToString { "${axisName(it.signal)} ${if (it.outside) "outside" else "inside"} your normal" }
+            TwinRadar(points, Modifier.fillMaxWidth().height(290.dp).semantics {
+                contentDescription = "Radar: " + points.joinToString { "${axisName(it.signal)} ${if (it.outside) "off" else "near"} your normal" }
             })
-            Caption("Outside the green band = off your normal. Further out = more than usual.")
-            val sleepNormal = sleepPoint?.normal
-            if (sleepNow != null && sleepNormal != null) {
-                val normal = sleepNormal
-                HorizontalDivider(color = Hairline)
-                Heading("What if you slept…")
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Slider(sleep, { sleep = (it * 10).roundToInt() / 10f }, Modifier.weight(1f), valueRange = 4f..9f,
-                        colors = SliderDefaults.colors(thumbColor = SleepColor, activeTrackColor = SleepColor))
-                    Text("%.1f h".format(sleep), Modifier.padding(start = 12.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = SleepColor)
-                }
-                val inside = sleep >= normal.mean - normal.spread
-                Text(if (inside) "At %.1f h a night you'd be back inside your normal.".format(sleep)
-                     else "At %.1f h you're still %s below your normal of %.1f h.".format(sleep, spanText((normal.mean - sleep) * 60), normal.mean), fontSize = 17.sp)
-                val missed = sleepMissedDays(sleep.toDouble())
-                Text(if (missed > 0) "5 years like this: about $missed days of sleep missed, against 7 h a night." else "That's in the 7–8 h range studies call healthy.", color = Muted)
-                ScienceChip(Sciences.SLEEP_RANGE)
-            }
-            HorizontalDivider(color = Hairline)
-            shown.chunked(2).forEach { pair ->
-                Row(Modifier.fillMaxWidth()) {
-                    pair.forEach { p ->
-                        Column(Modifier.weight(1f).padding(vertical = 2.dp)) {
-                            Text(axisName(p.signal) + " " + (p.recent?.let { showSignal(p.signal, it) } ?: "—"),
-                                fontWeight = if (p.outside) FontWeight.Bold else FontWeight.Normal, color = if (p.outside) DriftC else Ink)
-                            Caption(p.normal?.let { "usual " + showSignal(p.signal, it.mean) } ?: "learning")
-                        }
-                    }
-                }
-            }
+            Caption("Pink inside green = less than usual. Pink outside = more than usual. Bold = clearly off your normal.")
             ScienceChip(Sciences.TWIN)
         }
-
+        DriftHistory(s, rewind)
         YourNormalCard(rows, goal, demo, rewind)
         Spacer(Modifier.height(12.dp))
+    }
+}
+
+/** Day by day, how far you were from your twin (the Bio360 drift score), so you can see when it started. */
+@Composable
+internal fun DriftHistory(s: NormalSummary, rewind: () -> Unit) {
+    val last = s.days.indexOfLast { it.values.isNotEmpty() }
+    if (last < 0) return
+    val from = (last - 20).coerceAtLeast(0)
+    val scores = (from..last).map { scoreDay(s.days, it)?.first }
+    val days = (from..last).map { s.days[it].day }
+    var start = scores.size
+    while (start > 0 && (scores[start - 1] ?: 0.0) >= WATCH_AT) start--
+    val off = scores.size - start
+    val fmt = java.time.format.DateTimeFormatter.ofPattern("d MMM")
+    InsightCard {
+        Caption("When did it start?")
+        Text(if (off > 0) "You moved away from your twin on ${days[start].format(fmt)}, $off ${if (off == 1) "day" else "days"} ago"
+             else "You've stayed close to your twin for the last ${scores.count { it != null }} days",
+            fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold)
+        val measurer = rememberTextMeasurer()
+        Canvas(Modifier.fillMaxWidth().height(130.dp)) {
+            val top = 2.0
+            fun y(v: Double) = (size.height - 16.dp.toPx()) * (1 - (v.coerceIn(0.0, top) / top)).toFloat()
+            val gap = 3.dp.toPx(); val w = (size.width - gap * (scores.size - 1)) / scores.size
+            listOf(WATCH_AT to "watch", DRIFT_AT to "drift").forEach { (t, label) ->
+                drawLine(Hairline, Offset(0f, y(t)), Offset(size.width, y(t)), 1.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
+                drawText(measurer, label, Offset(0f, y(t) - 14.dp.toPx()), style = TextStyle(color = Muted, fontSize = 10.sp))
+            }
+            scores.forEachIndexed { i, v ->
+                val x = i * (w + gap)
+                if (v == null) { drawRect(Hairline, Offset(x, y(0.0) - 2.dp.toPx()), Size(w, 2.dp.toPx())); return@forEachIndexed }
+                val c = if (v >= DRIFT_AT) DriftC else if (v >= WATCH_AT) WatchC else SteadyC.copy(alpha = .55f)
+                val h = (y(0.0) - y(v)).coerceAtLeast(3.dp.toPx())
+                drawRoundRect(c, Offset(x, y(0.0) - h), Size(w, h), CornerRadius(3.dp.toPx()))
+            }
+            drawText(measurer, days.first().format(fmt), Offset(0f, size.height - 13.dp.toPx()), style = TextStyle(color = Muted, fontSize = 10.sp))
+            val end = measurer.measure(days.last().format(fmt), TextStyle(color = Muted, fontSize = 10.sp))
+            drawText(end, topLeft = Offset(size.width - end.size.width, size.height - 13.dp.toPx()))
+        }
+        Caption("Each bar is one day: how far it was from your normal, across all your signals.")
+        if (off > 0) Text("▶  Replay those days", Modifier.clip(RoundedCornerShape(50)).background(Lilac).clickable { rewind() }.padding(horizontal = 16.dp, vertical = 8.dp),
+            color = Color(0xff211d2a), fontWeight = FontWeight.Bold)
     }
 }
 

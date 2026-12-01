@@ -186,7 +186,7 @@ internal fun YourNormalCard(rows: List<Event>, goal: String, demo: Boolean, rewi
             when (report.state) {
                 DriftState.LEARNING, DriftState.STEADY -> Unit
                 else -> {
-                    Row(Modifier.fillMaxWidth()) { Caption("What moved"); Spacer(Modifier.weight(1f)); Caption("Now  ·  Usual") }
+                    Row(Modifier.fillMaxWidth()) { Spacer(Modifier.weight(1f)); Caption("Now  ·  Usual") }
                     report.moved.take(3).forEach { d ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(d.signal.label, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
@@ -195,7 +195,6 @@ internal fun YourNormalCard(rows: List<Event>, goal: String, demo: Boolean, rewi
                         }
                     }
                     Text(codeVerdict(report).text, color = Muted, style = MaterialTheme.typography.bodySmall)
-                    FieldTextAction(rewind) { Text("Rewind those days") }
 
                     HorizontalDivider(color = Line)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
