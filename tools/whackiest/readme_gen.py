@@ -21,6 +21,7 @@ Exit codes: 0 written or unchanged, 3 AI required but unavailable.
 from __future__ import annotations
 
 import argparse
+import difflib
 import json
 import os
 import re
@@ -430,7 +431,13 @@ def main() -> int:
                 checked, review_model = gemini.generate(
                     review, system=system, temperature=0.1, request_timeout=180, verbose=True,
                     budget_seconds=float(os.environ.get("WHACKIEST_TIMEOUT", "300")))
-                if len(checked) > 0.4 * len(text):
+                checked = re.sub(r"^```(?:markdown|md)?\s*\n(.*)\n```\s*$", r"\1", checked.strip(), flags=re.S)
+                closer_to_old = (body and difflib.SequenceMatcher(None, checked, body).quick_ratio()
+                                 > difflib.SequenceMatcher(None, checked, text).quick_ratio() + 0.05)
+                if len(checked) < 0.4 * len(text) or closer_to_old:
+                    # the checker sometimes echoes the old README from the material instead of the draft
+                    print("warning: fact-check output looked wrong, keeping the draft", file=sys.stderr)
+                else:
                     text = checked
                     print(f"fact check: {review_model}", file=sys.stderr)
             except gemini.GeminiError as exc:
