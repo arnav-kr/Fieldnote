@@ -414,6 +414,7 @@ fun Fieldnote(notification: Int, startBridge: () -> Unit) {
                     }
                     else -> {
                         Text("Ask Momo",style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Bold)
+                        MomoAiSetup()
                         val list = rememberLazyListState()
                         LaunchedEffect(messages.size, busy, partial.isEmpty()) {
                             if (messages.isNotEmpty()) list.scrollToItem(if (busy) messages.size else messages.lastIndex)

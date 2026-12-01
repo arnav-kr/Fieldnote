@@ -39,7 +39,7 @@ internal object ModelDownload {
                 val conn = URL(entry.address).openConnection() as HttpURLConnection
                 try {
                     conn.connectTimeout = 15000
-                    conn.readTimeout = 30000
+                    conn.readTimeout = 60000
                     if (offset > 0) conn.setRequestProperty("Range", "bytes=$offset-")
                     val append = when (conn.responseCode) {
                         200 -> false

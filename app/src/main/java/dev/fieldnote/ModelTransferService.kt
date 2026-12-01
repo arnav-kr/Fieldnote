@@ -56,13 +56,26 @@ class ModelTransferService : Service() {
             publish(entry,"Downloading",percent)
             transfer=scope.launch {
                 try {
-                    ModelDownload.obtain(this@ModelTransferService,entry){progress->
-                        ensureActive()
-                        publish(entry,"Downloading",progress)
+                    // Mobile data and venue Wi-Fi drop out. Retry a few times; each retry resumes where it stopped (HTTP Range).
+                    var attempt=0
+                    while(true){
+                        try{
+                            ModelDownload.obtain(this@ModelTransferService,entry){progress->
+                                ensureActive()
+                                publish(entry,"Downloading",progress)
+                            }
+                            break
+                        }catch(e:java.io.IOException){
+                            attempt++
+                            if(attempt>=5)throw e
+                            publish(entry,"Downloading",prefs().getInt("transferPercent",0))
+                            delay(3000L*attempt)
+                        }
                     }
                     prefs().edit().putString("installedModelName",entry.name).apply()
                     publish(entry,"Ready",100)
                 }catch(e:CancellationException){throw e}
+                catch(e:java.io.IOException){publish(entry,"Paused",prefs().getInt("transferPercent",0))} // connection lost: resumable
                 catch(e:Exception){publish(entry,e.localizedMessage?:"Download interrupted",prefs().getInt("transferPercent",0))}
                 finally {if(isActive){stopForeground(STOP_FOREGROUND_DETACH);stopSelf()}}
             }

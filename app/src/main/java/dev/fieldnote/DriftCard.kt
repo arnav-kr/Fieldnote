@@ -21,12 +21,24 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Everything the "Your normal" card needs, worked out away from the UI thread. */
-internal data class NormalSummary(val report: DriftReport, val contrast: GoalContrast?, val daysWithData: Int, val trends: List<LongTrend>? = null)
+internal data class NormalSummary(
+    val report: DriftReport,
+    val contrast: GoalContrast?,
+    val daysWithData: Int,
+    val trends: List<LongTrend>? = null,
+    /** Signals with some data but not enough days for a normal yet, with how many days they have. */
+    val learning: List<Pair<Signal, Int>> = emptyList(),
+) {
+    val checked get() = report.signals.map { it.signal }
+}
 
 internal fun normalSummary(events: List<Event>, goal: String, today: LocalDate, zone: ZoneId, read: Pair<Signal, Set<Signal>>? = null): NormalSummary {
     val days = dailySignals(events, dayRange(today.minusDays(27), today), zone)
     val (outcome, watch) = read ?: (outcomeFor(goal) to goalSignals(goal))
-    return NormalSummary(evaluateDrift(days, goal, watch), goalContrast(days, goal, outcome = outcome), days.count { it.values.isNotEmpty() })
+    val report = evaluateDrift(days, goal, watch)
+    val ready = report.signals.map { it.signal }.toSet()
+    val learning = Signal.entries.filter { it !in ready }.map { sig -> sig to days.count { it.values[sig] != null } }.filter { it.second > 0 }
+    return NormalSummary(report, goalContrast(days, goal, outcome = outcome), days.count { it.values.isNotEmpty() }, learning = learning)
 }
 
 private val Steady = Color(0xff88dcba)
@@ -82,7 +94,7 @@ internal fun NormalInsight(rows: List<Event>, goal: String, demo: Boolean, open:
     val (accent, label, line) =
         when (r.state) {
             DriftState.LEARNING -> Triple(Muted, "Learning your normal", "${s.daysWithData} of $MIN_BASELINE_DAYS days so far.")
-            DriftState.STEADY -> Triple(Steady, "Steady", "Your recent days look like your usual.")
+            DriftState.STEADY -> Triple(Steady, "Steady", if (s.learning.isEmpty()) "Your recent days look like your usual." else "So far, based on " + s.checked.joinToString { it.label.lowercase() } + ". Still learning the rest.")
             DriftState.WATCH -> Triple(Watch, "Watch this", r.moved.take(2).joinToString(" and ") { it.signal.label.lowercase() }.replaceFirstChar { it.uppercase() } + " moved a little.")
             DriftState.DRIFTING -> Triple(Drifting, "Drifting · ${r.daysInARow} days", r.moved.take(2).joinToString(" and ") { it.signal.label.lowercase() }.replaceFirstChar { it.uppercase() } + " moved away from your usual.")
         }
@@ -121,23 +133,6 @@ internal fun YourNormalCard(rows: List<Event>, goal: String, demo: Boolean, rewi
     var answered by remember(report.day, report.state) { mutableStateOf<TaggedReply?>(null) }
     var thinking by remember { mutableStateOf(false) }
     var reply by remember { mutableStateOf("") }
-    // On-phone AI status: Momo understands words with a model on this phone, or falls back to word matching.
-    var aiOn by remember { mutableStateOf(c.provider() != Provider.SUMMARY) }
-    var transfer by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) {
-        while (true) {
-            val p = c.prefs()
-            val lite = ModelDownload.catalogue.first()
-            val state = p.getString("transferState", "").orEmpty()
-            transfer = if (p.getString("transferModel", "") == lite.sha && state.isNotBlank() && state != "Ready") "$state · ${p.getInt("transferPercent", 0)}%" else ""
-            // Switch Momo to the phone model only after a download started from this card, never over a choice made in Settings.
-            if (!aiOn && p.getBoolean("momoAutoSwitch", false) && localModelFile(c).isFile && p.getString("installedModelName", "") == lite.name) {
-                p.edit().putString("provider", Provider.DEVICE.name).putString("model", "").putBoolean("momoAutoSwitch", false).apply()
-            }
-            aiOn = c.provider() != Provider.SUMMARY
-            kotlinx.coroutines.delay(1000)
-        }
-    }
     val pastAnswers = if (demo) listOf(demoMemory(today, zone)) else rows.filter { it.source == "context" }
     val alreadyAnswered = !demo && pastAnswers.any { it.end >= driftStart && it.start <= driftEnd }
     val memory = rememberedContext(pastAnswers, moved, driftStart)
@@ -167,6 +162,14 @@ internal fun YourNormalCard(rows: List<Event>, goal: String, demo: Boolean, rewi
                 DriftState.LEARNING ->
                     Text("Fieldnote is learning what a usual day looks like for you. ${s.daysWithData} of $MIN_BASELINE_DAYS days so far.", color = Muted)
                 DriftState.STEADY -> Text("Your recent days look like your usual. Nothing has drifted.", color = Muted)
+                else -> Unit
+            }
+            if (report.state != DriftState.LEARNING && s.learning.isNotEmpty()) {
+                Caption("Checked: " + s.checked.joinToString { it.label.lowercase() })
+                Caption("Still learning: " + s.learning.joinToString { (sig, n) -> "${sig.label.lowercase()} ($n of $MIN_BASELINE_DAYS days)" })
+            }
+            when (report.state) {
+                DriftState.LEARNING, DriftState.STEADY -> Unit
                 else -> {
                     Row(Modifier.fillMaxWidth()) { Caption("What moved"); Spacer(Modifier.weight(1f)); Caption("Now  ·  Usual") }
                     report.moved.take(3).forEach { d ->
@@ -183,11 +186,7 @@ internal fun YourNormalCard(rows: List<Event>, goal: String, demo: Boolean, rewi
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Momo(Modifier.size(28.dp)); Text("Momo", fontWeight = FontWeight.SemiBold, color = Lilac)
                     }
-                    if (!aiOn) {
-                        Caption("Momo is matching words right now, not understanding them. Get Momo's on-phone AI (${ModelDownload.catalogue.first().size / 1_000_000} MB, use Wi-Fi). It runs offline and nothing leaves your phone.")
-                        if (transfer.isNotBlank()) Caption(transfer)
-                        else FieldTextAction({ c.prefs().edit().putBoolean("momoAutoSwitch", true).apply(); ModelTransferService.command(c, ModelDownload.catalogue.first().sha) }) { Text("Download Momo's on-phone AI") }
-                    }
+                    MomoAiSetup(compact = true)
                     if (memory != null)
                         Text("Last time this happened (${java.time.Instant.ofEpochMilli(memory.when_).atZone(zone).toLocalDate().format(dayMonth)}), you said: “${memory.reply}”. Is it ${memory.tag.label.lowercase()} again?")
                     val done = answered
@@ -224,4 +223,53 @@ internal fun YourNormalCard(rows: List<Event>, goal: String, demo: Boolean, rewi
             }
         }
     }
+}
+
+/**
+ * Momo's on-phone AI: shows nothing when an AI is already set up. Otherwise offers the download (Momo Lite),
+ * shows progress, and lets a dropped download continue from where it stopped.
+ * Used on the Patterns card and at the top of Ask Momo, so it can be found without sample mode.
+ */
+@Composable
+internal fun MomoAiSetup(compact: Boolean = false) {
+    val c = LocalContext.current
+    val lite = ModelDownload.catalogue.first()
+    var aiOn by remember { mutableStateOf(c.provider() != Provider.SUMMARY) }
+    var state by remember { mutableStateOf("") }
+    var percent by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            val p = c.prefs()
+            val mine = p.getString("transferModel", "") == lite.sha
+            state = if (mine) p.getString("transferState", "").orEmpty() else ""
+            percent = if (mine) p.getInt("transferPercent", 0) else 0
+            // Switch Momo to the phone model only after a download started here, never over a choice made in Settings.
+            if (c.provider() == Provider.SUMMARY && p.getBoolean("momoAutoSwitch", false) && localModelFile(c).isFile && p.getString("installedModelName", "") == lite.name) {
+                p.edit().putString("provider", Provider.DEVICE.name).putString("model", "").putBoolean("momoAutoSwitch", false).apply()
+            }
+            aiOn = c.provider() != Provider.SUMMARY
+            kotlinx.coroutines.delay(1000)
+        }
+    }
+    if (aiOn) return
+    fun start() {
+        c.prefs().edit().putBoolean("momoAutoSwitch", true).apply()
+        ModelTransferService.command(c, lite.sha)
+    }
+    val body: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (!compact) Heading("Turn on Momo's on-phone AI")
+            Caption("Momo is matching words right now, not understanding them. Momo's on-phone AI (${lite.size / 1_000_000} MB) runs offline, and nothing leaves your phone. Use home Wi-Fi or mobile data.")
+            when {
+                state == "Downloading" -> Caption("Downloading · $percent%")
+                state == "Ready" -> Caption("Ready. Switching Momo on…")
+                state.isNotBlank() -> {
+                    Caption("Paused at $percent%. It will continue from there.")
+                    FieldTextAction({ start() }) { Text("Continue download") }
+                }
+                else -> FieldTextAction({ start() }) { Text("Download Momo's on-phone AI") }
+            }
+        }
+    }
+    if (compact) body() else Surface(shape = RoundedCornerShape(22.dp), color = Panel) { Box(Modifier.fillMaxWidth().padding(18.dp)) { body() } }
 }
