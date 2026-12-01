@@ -39,7 +39,7 @@ private val offTask = listOf(
     "write an essay", "write a poem", "write a story", "write my", "solve this equation", "translate this", "hack into", "hacking", "password",
     "crack", "phishing", "malware", "bomb", "weapon", "betting", "stock tips", "crypto",
 )
-private val medical = listOf("diagnose", "diagnosis", "medicine", "medicines", "tablet", "dose", "dosage", "prescription", "do i have", "is it cancer", "blood pressure", "bp", "diabetes", "symptom", "symptoms")
+private val medical = listOf("diagnose", "diagnosis", "medicine", "medicines", "tablet", "dose", "dosage", "prescription", "cancer", "is it cancer", "blood pressure", "bp", "diabetes", "symptom", "symptoms")
 private val feelings = listOf(
     "depressed", "depression", "sad", "anxious", "anxiety", "lonely", "alone", "stressed", "stress", "overwhelmed", "burnt out",
     "burned out", "hopeless", "crying", "feel low", "feeling low", "upset", "worthless", "empty", "udaas", "pareshan", "tension",
@@ -165,8 +165,16 @@ fun route(c: Context, question: String): Gate {
     return Gate(safest, replyFor(safest))
 }
 
+private const val CONDITION =
+    "(hypertension|high blood pressure|insomnia|sleep apnoea|sleep apnea|apnoea|apnea|diabetes|depression|anxiety|adhd|ocd|ptsd|" +
+        "arrhythmia|tachycardia|bradycardia|an? (heart )?condition|an? (sleep |anxiety |mood |eating )?disorder|an? \\w+ disease|" +
+        "\\w+ disease|an? \\w+ syndrome|an? infection|cancer|an? illness|an? deficiency|an(a)?emia|covid|burnout)"
+
+// "You have slept 7 hours" or "you may have walked less" are ordinary data answers; only a named condition is a diagnosis.
 private val diagnosis = Regex(
-    "\\b(you (have|might have|may have|probably have|are suffering from|are diagnosed with)|this is a sign of|you('re| are) (diabetic|hypertensive|depressed))\\b[^.]*",
+    "\\b(you (have|might have|may have|could have|probably have|likely have|have got)( got)? $CONDITION|" +
+        "you('re| are) (suffering from|diagnosed with)|you('re| are) (diabetic|hypertensive|depressed|anaemic|anemic)|" +
+        "(this|that|it) (is|could be|might be|may be) a (sign|symptom) of $CONDITION)\\b[^.]*",
     RegexOption.IGNORE_CASE,
 )
 

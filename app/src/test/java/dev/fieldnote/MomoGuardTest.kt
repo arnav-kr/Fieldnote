@@ -57,4 +57,23 @@ class MomoGuardTest {
         assertNull(parseIntent("EMERGENCY")) // only the code floor may decide emergencies
         assertNull(parseIntent("I think it's about sleep"))
     }
+
+    @Test
+    fun ordinaryDataAnswersAreNotTreatedAsDiagnoses() {
+        assertEquals("You have slept 7.2 hours on average this week.", cleanReply("You have slept 7.2 hours on average this week."))
+        assertEquals("You may have slept less because of exams.", cleanReply("You may have slept less because of exams."))
+        assertEquals("This is a sign of a busy week.", cleanReply("This is a sign of a busy week."))
+        assertTrue(cleanReply("You may have sleep apnea.").contains("can't diagnose"))
+        assertTrue(cleanReply("You might have a heart condition.").contains("can't diagnose"))
+        assertTrue(cleanReply("This could be a sign of depression.").contains("can't diagnose"))
+        assertTrue(cleanReply("You are suffering from stress.").contains("can't diagnose"))
+    }
+
+    @Test
+    fun doIHaveDataQuestionsReachTheData() {
+        assertEquals(GateKind.DATA, gate("Do I have more pickups on weekends?").kind)
+        assertEquals(GateKind.DATA, gate("Do I have a pattern of late nights?").kind)
+        assertEquals(GateKind.MEDICAL, gate("do i have diabetes").kind)
+        assertEquals(GateKind.MEDICAL, gate("do I have cancer").kind)
+    }
 }
