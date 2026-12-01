@@ -113,7 +113,7 @@ private val shortDate=DateTimeFormatter.ofPattern("MMM d")
         ReplayHero(rows,replayDay(rows,demo)){open("Replay")}
         if(summary!=null) StatusCard(summary){open("Twin")}
         if(rows.isEmpty()) Tile("Connect a source","Your timeline starts with the first record.",settings)
-        val reports=remember(rows,demo){matchedResponses((if(demo) appHeartSampleEvents(LocalDate.now().minusDays(1),java.time.ZoneId.systemDefault()) else rows).sortedBy { it.start },"")}
+        val reports=rememberHeartReports(rows,demo)
         val discovery=remember(summary,reports){discoveryOfTheDay(summary,reports)}
         if(prefs.getBoolean("showMomoNote",true)){
             val finding=remember(rows,goal){weeklyFinding(rows,goal)}
@@ -219,8 +219,7 @@ private val shortDate=DateTimeFormatter.ofPattern("MMM d")
             },selected=saved)
         };return
     }
-    val reports=remember(rows,demo){matchedResponses((if(demo) appHeartSampleEvents(LocalDate.now().minusDays(1),java.time.ZoneId.systemDefault()) else rows).sortedBy { it.start },"")}
-    val summary=rememberNormalSummary(rows,goal,demo)
+    val reports=rememberHeartReports(rows,demo)
     Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(16.dp)) {
         DiscoverBody(rows,prefs,demo,reports)
         Spacer(Modifier.height(12.dp))

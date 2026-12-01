@@ -72,10 +72,19 @@ private fun demoMemory(today: LocalDate, zone: ZoneId): Event {
 
 /** One summary shared by Today, Twin and Discover, so switching tabs doesn't redo the maths. */
 private object SummaryCache {
-    private var key: Any? = null
+    private var key: Key? = null
     private var value: NormalSummary? = null
-    @Synchronized fun get(k: Any): NormalSummary? = if (k == key) value else null
-    @Synchronized fun put(k: Any, v: NormalSummary) { key = k; value = v }
+    @Synchronized fun get(k: Key): NormalSummary? = if (k == key) value else null
+    @Synchronized fun put(k: Key, v: NormalSummary) { key = k; value = v }
+
+    /**
+     * The same rows list (by reference, not an identity hash that a new list can reuse), goal, mode and day. The day
+     * matters: at 4 am a new day is complete and the summary must move on even if no new rows arrived.
+     */
+    class Key(val rows: List<Event>, val goal: String, val demo: Boolean, val day: LocalDate) {
+        override fun equals(other: Any?) = other is Key && other.rows === rows && other.goal == goal && other.demo == demo && other.day == day
+        override fun hashCode() = System.identityHashCode(rows) * 31 + goal.hashCode() + day.hashCode() + if (demo) 1 else 0
+    }
 }
 
 /** Works out "Your normal" off the UI thread. Sample mode uses the stage data. */
@@ -84,8 +93,8 @@ internal fun rememberNormalSummary(rows: List<Event>, goal: String, demo: Boolea
     val c = LocalContext.current
     val zone = ZoneId.systemDefault()
     val today = if (demo) LocalDate.now().minusDays(1) else lastCompleteDay(System.currentTimeMillis(), zone)
-    val key = Triple(System.identityHashCode(rows), goal, demo)
-    val summary by produceState(SummaryCache.get(key), rows, goal, demo) {
+    val key = SummaryCache.Key(rows, goal, demo, today)
+    val summary by produceState(SummaryCache.get(key), rows, goal, demo, today) {
         fun build(read: Pair<Signal, Set<Signal>>?) =
             if (demo) {
                 val long = dailySignals(longSampleEvents(today, zone), dayRange(today.minusDays(TREND_PAST_TO - 1L), today), zone)

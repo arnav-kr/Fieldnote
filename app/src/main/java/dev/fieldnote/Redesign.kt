@@ -497,6 +497,17 @@ internal fun replayDay(rows: List<Event>, today: java.time.LocalDate, zone: java
 internal fun replayDay(rows: List<Event>, demo: Boolean): java.time.LocalDate =
     remember(rows, demo) { replayDay(rows, if (demo && rows.isNotEmpty()) date(rows.maxOf { it.end }) else java.time.LocalDate.now()) }
 
+/** Heart rate during apps, matched off the UI thread: it walks every heart, step and app record of the month. */
+@Composable
+internal fun rememberHeartReports(rows: List<Event>, demo: Boolean): org.json.JSONArray {
+    val reports by produceState(org.json.JSONArray(), rows, demo) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            matchedResponses((if (demo) appHeartSampleEvents(java.time.LocalDate.now().minusDays(1), java.time.ZoneId.systemDefault()) else rows).sortedBy { it.start }, "")
+        }
+    }
+    return reports
+}
+
 /** The Replay invitation: the whole day as one strip (sleep, phone, moving), heart rate drawn on top. */
 @Composable
 internal fun ReplayHero(rows: List<Event>, shownDay: java.time.LocalDate, open: () -> Unit) {
