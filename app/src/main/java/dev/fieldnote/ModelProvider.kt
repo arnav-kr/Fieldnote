@@ -241,7 +241,7 @@ internal fun availableModels(provider:Provider,base:String,key:String):List<Stri
         val items=json.optJSONArray("models")?:json.getJSONArray("data")
         return (0 until items.length()).mapNotNull{i->
             val item=items.getJSONObject(i)
-            if(provider==Provider.GEMINI && !item.optJSONArray("supportedGenerationMethods").toString().contains("generateContent"))null
+            if(provider==Provider.GEMINI && item.optJSONArray("supportedGenerationMethods")?.toString()?.contains("generateContent")!=true)null
             else item.optString("id",item.optString("name")).removePrefix("models/").takeIf{it.isNotBlank()}
         }.distinct()
     }finally{connection.disconnect()}
