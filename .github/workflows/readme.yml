@@ -1,0 +1,76 @@
+name: README
+
+on:
+  push:
+    branches: [main, whackiest-commit-readme]
+    paths:
+      - '**'
+      - '!**.md'
+      - '!docs/**'
+      - '!LICENSE'
+      - '.whackiest/**'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'auto uses Gemini when the secret exists; fallback only refreshes the snapshot block'
+        type: choice
+        options: [auto, ai, fallback]
+        default: auto
+
+permissions:
+  contents: write
+
+concurrency:
+  group: readme-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  readme:
+    runs-on: ubuntu-latest
+    if: github.actor != 'github-actions[bot]'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check for the Gemini secret
+        id: key
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MODE: ${{ inputs.mode || 'auto' }}
+        run: |
+          if [ -n "$GEMINI_API_KEY" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          elif [ "$MODE" = fallback ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            msg="GEMINI_API_KEY secret is not set, so the README was left unchanged. Add it under Settings > Secrets and variables > Actions, or run this workflow manually with mode=fallback."
+            echo "::warning title=README not generated::$msg"
+            echo "### README not generated" >> "$GITHUB_STEP_SUMMARY"
+            echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Generate README
+        if: steps.key.outputs.ready == 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MODE: ${{ inputs.mode || 'auto' }}
+        run: python3 tools/whackiest/readme_gen.py --mode "$MODE"
+      - name: Commit README
+        if: steps.key.outputs.ready == 'true'
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          if git diff --quiet -- README.md; then
+            echo "README is up to date."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add README.md
+          git commit -m "scribble: refresh README from repository contents" -m "Source commit: ${GITHUB_SHA}"
+          for attempt in 1 2 3; do
+            git push origin "HEAD:${BRANCH}" && exit 0
+            git pull --rebase origin "$BRANCH"
+          done
+          exit 1
