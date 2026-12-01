@@ -85,7 +85,28 @@ object Sciences {
         "A cheap watch can be off by a few beats.",
         Evidence.STRONG)
 
-    val all = listOf(TWIN, REGULARITY, LATE_PHONE, IF_THEN, HEART_APPS, EARLY_WARNING, SLEEP_RANGE, STEPS_RANGE, RESTING_HR)
+    val NEXT_DAY = Science("nextday", "What a short night costs tomorrow", "sleep loss and attention, Mark 2016",
+        "After a short night your attention jumps around more, so you check your phone more. Many people also move more, not less.",
+        "Your unlocks and steps the day after nights under 6 h, against the day after your other nights.",
+        "Students who slept less had shorter focus spans and used Facebook more the next day (Mark et al. 2016, CHI, 76 students). Across 19,963 wearable users, shorter-than-usual nights were followed by more activity the next day (Leota et al. 2025, PNAS).",
+        "Short nights and busy days can share a cause, like exams. These are patterns, not proof.",
+        Evidence.MEDIUM)
+
+    val CALM_HOURS = Science("calmhours", "Your calmest hours", "personal focus window, Smarr and Schirmer 2018",
+        "Everyone has hours when focus comes easier, and for many students it isn't the morning.",
+        "Your phone unlocks in each hour of the day, averaged over your recent days.",
+        "In 14,894 students, 60% were out of sync with their class times, and they got lower grades (Smarr and Schirmer 2018, Scientific Reports). Office workers' focus peaked mid-afternoon (Mark et al. 2014, CHI).",
+        "Fewer unlocks doesn't always mean focus: you might be in class or asleep.",
+        Evidence.MEDIUM)
+
+    val LATE_APPS = Science("lateapps", "Which apps cost you sleep", "app type and bedtime, Siebers 2024",
+        "Not all screen time before bed hurts sleep. It depends on the app, and on using it after your bedtime.",
+        "Every late-night phone run (10:30 pm to 3 am, short gaps joined), grouped by the app that started it.",
+        "In 155 teens with 745,706 logged app sessions, phone use before bed didn't hurt sleep, but use after bedtime did, especially social media and games; videos didn't (Siebers et al. 2024, Communication Research).",
+        "We see when the phone was used, not why. A long night can also start with a message you had to answer.",
+        Evidence.MEDIUM)
+
+    val all = listOf(NEXT_DAY, CALM_HOURS, LATE_APPS, TWIN, REGULARITY, LATE_PHONE, IF_THEN, HEART_APPS, EARLY_WARNING, SLEEP_RANGE, STEPS_RANGE, RESTING_HR)
 }
 
 /* ---- What-if maths: plain arithmetic plus published study bands. Never a forecast for the person. ---- */

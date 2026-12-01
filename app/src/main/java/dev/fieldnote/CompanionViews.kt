@@ -222,22 +222,7 @@ private val shortDate=DateTimeFormatter.ofPattern("MMM d")
     val reports=remember(rows,demo){matchedResponses((if(demo) appHeartSampleEvents(LocalDate.now().minusDays(1),java.time.ZoneId.systemDefault()) else rows).sortedBy { it.start },"")}
     val summary=rememberNormalSummary(rows,goal,demo)
     Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(16.dp)) {
-        Text("Discover",style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Bold)
-        Text("Things that are true about you, found in your own days.",color=Muted)
-        FieldChoice("Your goal",goal,listOf("Make more room for focus","Understand my tired days","Find time to move"),{goal=it;prefs.edit().putString("goal",it).apply()})
-        if(summary!=null) GoalTipCard(summary)
-        if(finding!=null){
-            Surface(onClick={detail=true},shape=RoundedCornerShape(22.dp),color=Panel){
-                Column(Modifier.fillMaxWidth().padding(20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                    Text("Seen in ${finding.weeks.size} weeks",color=Lilac,style=MaterialTheme.typography.labelLarge)
-                    Text(finding.title,fontSize=20.sp,fontWeight=FontWeight.Bold);Caption(if(finding.unit=="steps")"Phone activity + step records" else if(goal.contains("tired",true))"Phone activity + sleep records" else "Movement + phone activity")
-                    Text("See the evidence  →",color=Lilac)
-                }
-            }
-        }
-        if(summary!=null) BedtimeCard(summary)
-        HeartAppsCard(reports)
-        if(reports.length()==0 && finding==null && summary?.contrast?.differences.isNullOrEmpty())EmptyNote("Discoveries take time","As your history grows, I’ll look for things that are true about you across days and weeks.")
+        DiscoverBody(rows,prefs,demo,reports)
         Spacer(Modifier.height(12.dp))
     }
 }
