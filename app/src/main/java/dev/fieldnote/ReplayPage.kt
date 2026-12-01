@@ -21,7 +21,8 @@ import kotlinx.coroutines.*
 private fun replayData(rows:List<Event>,day:LocalDate):Pair<JSONArray,JSONArray>{
     val window=dayWindow(day,ZoneId.systemDefault(),System.currentTimeMillis())
     val events=rows.filter { it.start<=window.end && it.end>=window.start }.sortedBy {it.start}
-    val chapters=events.filter {it.source in setOf("app","google","location","maps","steps","heart","sleep","orientation")}
+    // Heart readings never get a chapter of their own: they ride along with whatever else is happening.
+    val chapters=events.filter {it.source in setOf("app","google","location","maps","steps","sleep","orientation")}
         .groupBy { ((it.start-window.start).coerceAtLeast(0)/MIN).toInt() }
     val fixes=events.filter {it.source in setOf("location","maps")}.mapNotNull {e->
         val parts=e.detail.removePrefix("geo:").replace("°","").substringBefore(" ±").split(',')
@@ -49,6 +50,8 @@ private fun replayData(rows:List<Event>,day:LocalDate):Pair<JSONArray,JSONArray>
     val latest=mutableMapOf<String,Event>()
     var latestLocation:Event?=null
     var fixIndex=0
+    val hearts=events.filter{it.source=="heart"}
+    var heartIndex=0
     chapters.forEach { (minute,batch)->
         val time=batch.maxOf {it.start}
         for(e in batch){
@@ -59,7 +62,8 @@ private fun replayData(rows:List<Event>,day:LocalDate):Pair<JSONArray,JSONArray>
         val fix=fixes.getOrNull(fixIndex-1)
         val location=latestLocation
         val activity=listOfNotNull(latest["app"],latest["google"]).filter{time in it.start..max(it.end,it.start+MIN)}.maxByOrNull{it.start}
-        val pulse=latest["heart"]?.takeIf{time-it.start<=5*MIN}
+        while(heartIndex<hearts.size && hearts[heartIndex].start<=time)heartIndex++
+        val pulse=hearts.getOrNull(heartIndex-1)?.takeIf{time-it.start<=10*MIN}
         while(stepIndex<stepRecords.size && stepRecords[stepIndex].end<=time)stepTotal+=stepRecords[stepIndex++].value
         val label=when {
             batch.any{it.source=="sleep"}->"Recorded rest"
@@ -69,7 +73,6 @@ private fun replayData(rows:List<Event>,day:LocalDate):Pair<JSONArray,JSONArray>
             batch.any{it.source=="google" && it.title.startsWith("Watched",true)}->"Watching a video"
             activity!=null->"Time on your phone"
             batch.any{it.source=="steps"}->"Movement check"
-            batch.any{it.source=="heart"}->"Heart-rate reading"
             else->"Phone position"
         }
         val row=JSONArray().put(minute).put(location?.let { e->

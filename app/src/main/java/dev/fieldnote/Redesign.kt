@@ -419,3 +419,119 @@ internal fun discoveryOfTheDay(s: NormalSummary?, reports: org.json.JSONArray): 
     val d = c.differences.firstOrNull() ?: return null
     return "Your ${outcomeName(c.outcome)} days had ${if (d.bestDays > d.worstDays) "more" else "less"} ${spoken(d.signal)}: ${showSignal(d.signal, d.bestDays)} vs ${showSignal(d.signal, d.worstDays)}."
 }
+
+/* ---------------------------------------------------------------- Today: overview and Replay */
+
+private data class WeekStat(val signal: Signal, val label: String, val value: Double, val usual: Double?)
+
+/** This week's averages against the 14 days before it. Numbers first; no charts. */
+@Composable
+internal fun WeekOverview(s: NormalSummary, open: (String) -> Unit) {
+    val last = s.days.indexOfLast { it.values.isNotEmpty() }
+    if (last < 0) return
+    val from = (last - 6).coerceAtLeast(0)
+    val stats = listOf(Signal.SLEEP to "Sleep", Signal.STEPS to "Steps a day", Signal.PHONE to "Phone a day", Signal.RESTING_HR to "Resting heart").mapNotNull { (sig, label) ->
+        val v = (from..last).mapNotNull { s.days[it].values[sig] }.takeIf { it.isNotEmpty() }?.average() ?: return@mapNotNull null
+        WeekStat(sig, label, v, normalBefore(s.days, from, sig)?.mean)
+    }
+    if (stats.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+            Heading("This week"); Spacer(Modifier.weight(1f)); Caption("vs your usual")
+        }
+        stats.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pair.forEach { st ->
+                    val target = when (st.signal) { Signal.SLEEP -> "Sleep"; Signal.STEPS -> "Steps"; else -> null }
+                    val body: @Composable () -> Unit = {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Caption(st.label)
+                            Text(showSignal(st.signal, st.value).let { if (st.signal == Signal.PHONE) spanText(st.value) else it }, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = colorFor(st.signal))
+                            val (text, tone) = changeText(st)
+                            Text(text, Modifier.background(tone.copy(alpha = .16f), RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp), color = tone, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    val m = Modifier.weight(1f)
+                    if (target != null) Surface(onClick = { open(target) }, modifier = m, shape = RoundedCornerShape(20.dp), color = Panel) { body() }
+                    else Surface(modifier = m, shape = RoundedCornerShape(20.dp), color = Panel) { body() }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+/** "▼ 1.1 h", "▲ 18%" or "about usual", coloured by whether the change is the worse direction for that signal. */
+private fun changeText(st: WeekStat): Pair<String, Color> {
+    val usual = st.usual ?: return "learning" to Muted
+    val diff = st.value - usual
+    val small = when (st.signal) { Signal.SLEEP -> kotlin.math.abs(diff) < 0.25; Signal.RESTING_HR -> kotlin.math.abs(diff) < 1.5; else -> kotlin.math.abs(diff) < usual * 0.07 }
+    if (small) return "about usual" to Muted
+    val arrow = if (diff > 0) "▲" else "▼"
+    val amount = when (st.signal) {
+        Signal.SLEEP -> spanText(kotlin.math.abs(diff) * 60)
+        Signal.RESTING_HR -> "${kotlin.math.abs(diff).roundToInt()} bpm"
+        else -> "${(kotlin.math.abs(diff) / usual * 100).roundToInt()}%"
+    }
+    val worse = if (st.signal.worseWhenHigher) diff > 0 else diff < 0
+    return "$arrow $amount" to (if (worse) DriftC else SteadyC)
+}
+
+/** The Replay invitation: the whole day as one strip (sleep, phone, moving), heart rate drawn on top. */
+@Composable
+internal fun ReplayHero(rows: List<Event>, day: java.time.LocalDate, open: () -> Unit) {
+    val zone = java.time.ZoneId.systemDefault()
+    // The 4 am to 4 am day that holds the latest record (just after midnight, that is still yesterday's day).
+    val shownDay = remember(rows, day) { rows.filter { dayOf(it.start, zone) <= day }.maxOfOrNull { it.start }?.let { dayOf(it, zone) } ?: day }
+    val w = remember(shownDay) { dayWindow(shownDay, zone) }
+    val dayRows = remember(rows, shownDay) { rows.filter { it.end >= w.first && it.start <= w.last } }
+    val hearts = dayRows.filter { it.source == "heart" }.sortedBy { it.start }
+    val places = dayRows.filter { it.source in setOf("location", "maps") }.map { it.title }.distinct().size
+    val apps = dayRows.count { it.source == "app" }
+    Surface(onClick = open, shape = RoundedCornerShape(26.dp), color = Color(0xff1d1a2b),
+        modifier = Modifier.border(1.dp, Lilac.copy(alpha = .35f), RoundedCornerShape(26.dp)).semantics { contentDescription = "Replay your day" }) {
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("REPLAY", color = Lilac, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f)); Caption(shownDay.format(java.time.format.DateTimeFormatter.ofPattern("EEE, d MMM")))
+            }
+            Text("Watch your day back", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Text("Places, phone, steps and heart rate together, minute by minute.", color = Muted)
+            val span = (w.last - w.first).toFloat()
+            Canvas(Modifier.fillMaxWidth().height(70.dp)) {
+                val track = size.height * .62f
+                val top = size.height - track
+                drawRoundRect(Hairline.copy(alpha = .6f), Offset(0f, top), Size(size.width, track), CornerRadius(8.dp.toPx()))
+                fun x(t: Long) = (size.width * ((t - w.first).coerceIn(0, w.last - w.first) / span))
+                dayRows.forEach { e ->
+                    val color = when {
+                        e.source == "sleep" -> SleepColor
+                        e.source == "app" -> PhoneColor
+                        e.source == "steps" && e.value > 40 -> MoveColor
+                        e.source in setOf("location", "maps") && e.end > e.start -> MoveColor.copy(alpha = .6f)
+                        else -> null
+                    } ?: return@forEach
+                    val x0 = x(e.start); val x1 = maxOf(x(e.end), x0 + 2.dp.toPx())
+                    drawRect(color, Offset(x0, top + 4.dp.toPx()), Size(x1 - x0, track - 8.dp.toPx()))
+                }
+                if (hearts.isNotEmpty()) {
+                    val lo = hearts.minOf { it.value } - 5; val hi = hearts.maxOf { it.value } + 5
+                    fun at(h: Event) = Offset(x(h.start), (size.height * .55f * (1 - (h.value - lo) / (hi - lo))).toFloat() + 2.dp.toPx())
+                    hearts.zipWithNext().forEach { (a, b) -> if (b.start - a.start <= 30 * MIN) drawLine(HeartColor, at(a), at(b), 1.8.dp.toPx()) }
+                    hearts.forEach { drawCircle(HeartColor, 2.5.dp.toPx(), at(it)) }
+                }
+            }
+            Row(Modifier.fillMaxWidth()) { listOf("4 am", "10 am", "4 pm", "10 pm", "4 am").forEachIndexed { i, t -> Caption(t); if (i < 4) Spacer(Modifier.weight(1f)) } }
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                listOf(SleepColor to "Sleep", PhoneColor to "Phone", MoveColor to "Moving", HeartColor to "Heart").forEach { (c, n) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(8.dp).background(c, CircleShape)); Text(" $n", style = MaterialTheme.typography.labelMedium, color = Muted) }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("▶  Play your day", Modifier.background(Lilac, RoundedCornerShape(50)).padding(horizontal = 18.dp, vertical = 10.dp), color = Color(0xff211d2a), fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(12.dp))
+                Caption(listOfNotNull(if (apps > 0) "$apps app sessions" else null, if (places > 0) "$places places" else null, if (hearts.isNotEmpty()) "${hearts.size} heart readings" else null).joinToString(" · "))
+            }
+        }
+    }
+}

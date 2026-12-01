@@ -109,16 +109,9 @@ private val shortDate=DateTimeFormatter.ofPattern("MMM d")
         if(!demo){FieldTextAction({JournalRefresh.request(context)},enabled=!sync.running){Text(if(sync.running)"Syncing…" else "Sync now")};if(sync.message.isNotBlank())Caption(sync.message)}
         val goal=prefs.getString("goal","").orEmpty()
         val summary=rememberNormalSummary(rows,goal,demo)
-        if(summary!=null){
-            StatusCard(summary){open("Twin")}
-            if(summary.days.any{it.values.isNotEmpty()}){
-                Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
-                    SignalRow(summary,Signal.SLEEP,"Sleep"){open("Sleep")}
-                    SignalRow(summary,Signal.STEPS,"Steps"){open("Steps")}
-                    SignalRow(summary,Signal.RESTING_HR,"Resting heart rate",null)
-                }
-            }
-        }
+        if(summary!=null) WeekOverview(summary,open)
+        ReplayHero(rows,if(demo&&rows.isNotEmpty())date(rows.maxOf{it.end}) else LocalDate.now()){open("Replay")}
+        if(summary!=null) StatusCard(summary){open("Twin")}
         if(rows.isEmpty()) Tile("Connect a source","Your timeline starts with the first record.",settings)
         val reports=remember(rows,demo){matchedResponses((if(demo) appHeartSampleEvents(LocalDate.now().minusDays(1),java.time.ZoneId.systemDefault()) else rows).sortedBy { it.start },"")}
         val discovery=remember(summary,reports){discoveryOfTheDay(summary,reports)}
@@ -133,11 +126,6 @@ private val shortDate=DateTimeFormatter.ofPattern("MMM d")
                         Text("Ask Momo",Modifier.clip(RoundedCornerShape(12.dp)).clickable{open("Chat")}.padding(horizontal=8.dp),fontWeight=FontWeight.Bold)
                     }
                 }
-            }
-        }
-        Surface(onClick={open("Replay")},shape=RoundedCornerShape(22.dp),color=Panel){
-            Column(Modifier.fillMaxWidth().padding(18.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                Caption((if(demo&&rows.isNotEmpty())date(rows.maxOf{it.end}) else LocalDate.now()).format(shortDate)+" · Replay");Heading("Rewind your day");Text("Places, phone activity and heart rate, minute by minute",color=Muted)
             }
         }
         Tile("Recent moments","Explore your recorded timeline"){open("Timeline")}
