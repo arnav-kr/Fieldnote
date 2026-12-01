@@ -10,6 +10,7 @@ import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.withTimeout
 import java.io.File
 import java.net.HttpURLConnection
@@ -90,7 +91,7 @@ internal fun isBundledQwen(file: File): Boolean {
 }
 
 @OptIn(com.google.ai.edge.litertlm.ExperimentalApi::class)
-internal fun qwenReply(engine: Engine, turns: List<JSONObject>, onText: (String) -> Unit): String {
+internal fun qwenReply(engine: Engine, turns: List<JSONObject>, onText: (String) -> Unit, stopWhen: ((String) -> Boolean)? = null): String {
     val prompt = buildString {
         for (turn in turns) {
             val role = turn.getString("role")
@@ -108,6 +109,8 @@ internal fun qwenReply(engine: Engine, turns: List<JSONObject>, onText: (String)
                 override fun onNext(response: String) {
                     reply.append(response)
                     onText(response)
+                    // Short jobs (one label, one JSON object) stop as soon as the answer is complete.
+                    if (stopWhen?.invoke(reply.toString()) == true) { session.cancelProcess(); done.complete(Unit) }
                 }
                 override fun onDone() { done.complete(Unit) }
                 override fun onError(throwable: Throwable) { done.completeExceptionally(throwable) }
@@ -122,11 +125,11 @@ internal fun qwenReply(engine: Engine, turns: List<JSONObject>, onText: (String)
 }
 
 fun modelReply(c: Context, provider: Provider, model: String, messages: JSONArray,
-               planning: Boolean, onText: (String) -> Unit): String = modelRequest(c, provider, model, messages, planning,
-    c.prefs().getString("endpoint", "http://127.0.0.1:11434").orEmpty(), c.prefs().getString("credential", "").orEmpty(), onText)
+               planning: Boolean, stopWhen: ((String) -> Boolean)? = null, onText: (String) -> Unit): String = modelRequest(c, provider, model, messages, planning,
+    c.prefs().getString("endpoint", "http://127.0.0.1:11434").orEmpty(), c.prefs().getString("credential", "").orEmpty(), stopWhen, onText)
 
 internal fun modelRequest(c: Context, provider: Provider, model: String, messages: JSONArray,
-    planning: Boolean, base: String, credential: String, onText: (String) -> Unit): String {
+    planning: Boolean, base: String, credential: String, stopWhen: ((String) -> Boolean)? = null, onText: (String) -> Unit): String {
 
     val turns = (0 until messages.length()).map(messages::getJSONObject)
     if (provider == Provider.DEVICE) {
@@ -137,14 +140,13 @@ internal fun modelRequest(c: Context, provider: Provider, model: String, message
             val memory=android.app.ActivityManager.MemoryInfo()
             c.getSystemService(android.app.ActivityManager::class.java).getMemoryInfo(memory)
             require(!memory.lowMemory){"Android is low on memory. Close another app or use built-in summaries."}
-            Engine(EngineConfig(modelPath = file.absolutePath, backend = Backend.CPU(), maxNumTokens = 2048, cacheDir = c.cacheDir.path)).use { engine ->
-            engine.initialize()
-            if (isBundledQwen(file)) return@use qwenReply(engine, turns, onText)
+            deviceEngine(c, file).let { engine ->
+            if (isBundledQwen(file)) return@let qwenReply(engine, turns, onText, stopWhen)
             engine.createConversation().use { conversation ->
                 val text = StringBuilder()
                 runBlocking {
                     withTimeout(120000) {
-                        conversation.sendMessageAsync(prompt, mapOf("enable_thinking" to false)).collect { message ->
+                        conversation.sendMessageAsync(prompt, mapOf("enable_thinking" to false)).takeWhile { stopWhen?.invoke(text.toString()) != true }.collect { message ->
                             val chunk = message.visibleText()
                             text.append(chunk)
                             onText(chunk)
@@ -218,6 +220,36 @@ internal fun modelRequest(c: Context, provider: Provider, model: String, message
 }
 
 private val deviceEngineLock=Any()
+
+/*
+ * The on-phone model stays loaded. Before, every AI job built a new Engine and loaded all ~600 MB of weights from
+ * storage, used it once and closed it: one chat message could load the model two or three times. Now it is
+ * loaded once (or ahead of time by warmUpDeviceModel) and reused until the model file changes or memory is short.
+ * Callers hold deviceEngineLock: the engine runs one job at a time.
+ */
+private var loadedEngine: Engine? = null
+private var loadedKey = ""
+
+private fun deviceEngine(c: Context, file: File): Engine {
+    val key = file.absolutePath + ":" + file.length() + ":" + file.lastModified()
+    loadedEngine?.let { if (loadedKey == key) return it }
+    releaseDeviceEngineLocked()
+    return Engine(EngineConfig(modelPath = file.absolutePath, backend = Backend.CPU(), maxNumTokens = 2048, cacheDir = c.cacheDir.path))
+        .also { it.initialize(); loadedEngine = it; loadedKey = key }
+}
+
+private fun releaseDeviceEngineLocked() { runCatching { loadedEngine?.close() }; loadedEngine = null; loadedKey = "" }
+
+/** Frees the model's memory (model removed or replaced, or Android asks for memory). */
+fun releaseDeviceEngine() = synchronized(deviceEngineLock) { releaseDeviceEngineLocked() }
+
+/** Loads the on-phone model in the background so the first question doesn't pay the loading time. */
+fun warmUpDeviceModel(c: Context) {
+    if (c.provider() != Provider.DEVICE) return
+    val file = localModelFile(c)
+    if (!file.isFile) return
+    Thread({ runCatching { synchronized(deviceEngineLock) { deviceEngine(c.applicationContext, file) } } }, "Momo warm-up").apply { isDaemon = true }.start()
+}
 internal fun availableModels(provider:Provider,base:String,key:String):List<String>{
     val endpoint=when(provider){
         Provider.OLLAMA,Provider.OPENAI->{

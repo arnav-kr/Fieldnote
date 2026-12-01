@@ -127,13 +127,21 @@ fun answer(
     onText: (String) -> Unit,
 ): Insight {
     // Guardrails first (MomoGuard.kt): crisis, emergency and misuse never reach a model.
+    val began = System.currentTimeMillis()
+    // Every reply says who wrote it and how long it took, so it is always clear what is AI and what is fixed text.
+    fun tagged(json: JSONObject, engine: String) =
+        json.put("engine", engine).put("seconds", (System.currentTimeMillis() - began) / 1000.0)
+    val aiName = when (c.provider()) { Provider.DEVICE -> "On-phone AI"; Provider.GEMINI -> "Gemini"; Provider.CLAUDE -> "Claude"; else -> "AI" }
     if (focused == null) {
         val checked = route(c, q)
         val guard = JSONObject().put("guard", checked.kind.name)
         when (checked.kind) {
             GateKind.DATA -> Unit
-            GateKind.SMALL_TALK, GateKind.FEELINGS -> return Insight(gentleReply(c, q, checked.kind), emptyList(), guard)
-            else -> return Insight(checked.reply ?: UNKNOWN_REPLY, emptyList(), guard)
+            GateKind.SMALL_TALK, GateKind.FEELINGS -> {
+                val spoken = gentleReply(c, q, checked.kind, onText)
+                return Insight(spoken.text, emptyList(), tagged(guard, if (spoken.byAi) aiName else "Fixed reply"))
+            }
+            else -> return Insight(checked.reply ?: UNKNOWN_REPLY, emptyList(), tagged(guard, "Safety reply"))
         }
     } else hardFloor(q)?.let { return Insight(it.reply!!, emptyList(), JSONObject().put("guard", it.kind.name)) }
     @Suppress("NAME_SHADOWING") val q = q.take(MAX_QUESTION)
@@ -261,8 +269,8 @@ fun answer(
         request.put(msg("user", "Calculated results: $analyses\nRecorded events:\n$facts\nAnswer this question in ordinary language: $q"))
         try {
             // Time-limited: a slow on-phone model falls back to the built-in summary instead of "Thinking" forever.
-            val spoken = boundedModelReply(c, request, 60_000)?.let(::conversationalText)?.let(::cleanReply)?.takeIf { it.isNotBlank() }
-            if (spoken != null) return Insight(spoken, ids, result) else offline = true
+            val spoken = boundedModelReply(c, request, 60_000, onText = onText)?.let(::conversationalText)?.let(::cleanReply)?.takeIf { it.isNotBlank() }
+            if (spoken != null) return Insight(spoken, ids, tagged(result, aiName)) else offline = true
         } catch (e: InterruptedException) { throw e } catch (_: Exception) { offline = true }
     }
     val local = buildString {
@@ -315,5 +323,5 @@ fun answer(
             .forEach { append("\n" + clock(it.start) + "  " + describeMoment(it)) }
     }
     onText(local)
-    return Insight(local, ids, result)
+    return Insight(local, ids, tagged(result, if (offline) "Built-in summary (AI too slow or unavailable)" else "Built-in summary (no AI)"))
 }

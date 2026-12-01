@@ -68,16 +68,25 @@ private val modelCalls = java.util.concurrent.Executors.newCachedThreadPool { r 
  * Every small AI job goes through here, with a time limit. On a slow phone the on-phone model can take a long time
  * (and handles one job at a time), so nothing in the app may wait on it forever: after the limit we fall back to code.
  */
-fun boundedModelReply(c: Context, messages: JSONArray, timeoutMs: Long): String? {
+fun boundedModelReply(
+    c: Context,
+    messages: JSONArray,
+    timeoutMs: Long,
+    stopWhen: ((String) -> Boolean)? = null,
+    onText: (String) -> Unit = {},
+): String? {
     val provider = c.provider()
     if (provider == Provider.SUMMARY) return null
     val model = c.prefs().getString("model", "").orEmpty().trim()
-    val job = modelCalls.submit<String?> { runCatching { modelReply(c, provider, model, messages, false) {} }.getOrNull() }
+    val job = modelCalls.submit<String?> { runCatching { modelReply(c, provider, model, messages, false, stopWhen, onText) }.getOrNull() }
     return try { job.get(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (_: Exception) { null }
 }
 
+/** Stops generation once a JSON object has closed: these jobs need one small object, not an essay. */
+val jsonDone: (String) -> Boolean = { it.contains('{') && it.trimEnd().endsWith("}") }
+
 private fun askModel(c: Context, system: String, user: String, timeoutMs: Long = 25_000): String? =
-    boundedModelReply(c, JSONArray().put(turn("system", system)).put(turn("user", user)), timeoutMs)
+    boundedModelReply(c, JSONArray().put(turn("system", system)).put(turn("user", user)), timeoutMs, jsonDone)
 
 data class TaggedReply(val tag: LifeTag, val byAi: Boolean)
 

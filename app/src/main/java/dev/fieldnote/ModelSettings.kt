@@ -95,6 +95,7 @@ fun ModelSettings(inform: (String) -> Unit) {
                 else->"Download "+catalogueEntry.name+" · "+(catalogueEntry.size/1000000)+" MB"
             })}
             if (fileReady && !importing && !downloading && !testing) FieldTextAction(onClick = {
+                releaseDeviceEngine()
                 if (localModelFile(c).delete()) {
                     fileReady=false
                     if(active==Provider.DEVICE){active=Provider.SUMMARY;p.edit().putString("provider",active.name).apply()}

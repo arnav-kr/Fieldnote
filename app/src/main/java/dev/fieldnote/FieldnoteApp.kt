@@ -3,6 +3,13 @@ package dev.fieldnote
 import android.app.Application
 
 class FieldnoteApp : Application() {
+    // Android is short on memory: give back the on-phone model; it reloads on the next question.
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) releaseDeviceEngine()
+    }
+
     override fun onCreate() {
         super.onCreate()
         clearGatewaySession()

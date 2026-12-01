@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
     // granted, a goal exists and the user did not pause it on purpose, monitoring starts by itself.
     override fun onResume() {
         super.onResume()
+        warmUpDeviceModel(this)
         val p = prefs()
         val usage = getSystemService(AppOpsManager::class.java).unsafeCheckOpNoThrow(
             AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), packageName) == AppOpsManager.MODE_ALLOWED
@@ -439,6 +440,9 @@ fun Fieldnote(notification: Int, startBridge: () -> Unit) {
                                     if(role=="user")sentPreviews[messageIndex]?.let { Image(it.asImageBitmap(),"Attached image",Modifier.size(88.dp).clip(RoundedCornerShape(12.dp))) }
                                     Text(if (role == "user") body else conversationalText(body) ?: "This earlier reply contained analysis data. Ask Momo again for a summary.")
                                     val analysis = analyses[body]
+                                    analysis?.optString("engine")?.takeIf { role != "user" && it.isNotBlank() }?.let { engine ->
+                                        Caption(engine + " · " + "%.1f s".format(analysis.optDouble("seconds", 0.0)))
+                                    }
                                     if (
                                         role == "user" &&
                                             !demo &&
