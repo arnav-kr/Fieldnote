@@ -62,12 +62,22 @@ fun parseGoal(raw: String): Pair<Signal, Set<Signal>>? {
 
 private fun turn(role: String, s: String) = JSONObject().put("role", role).put("content", s)
 
-private fun askModel(c: Context, system: String, user: String): String? {
+private val modelCalls = java.util.concurrent.Executors.newCachedThreadPool { r -> Thread(r, "Momo model").apply { isDaemon = true } }
+
+/**
+ * Every small AI job goes through here, with a time limit. On a slow phone the on-phone model can take a long time
+ * (and handles one job at a time), so nothing in the app may wait on it forever: after the limit we fall back to code.
+ */
+fun boundedModelReply(c: Context, messages: JSONArray, timeoutMs: Long): String? {
     val provider = c.provider()
     if (provider == Provider.SUMMARY) return null
     val model = c.prefs().getString("model", "").orEmpty().trim()
-    return runCatching { modelReply(c, provider, model, JSONArray().put(turn("system", system)).put(turn("user", user)), true) {} }.getOrNull()
+    val job = modelCalls.submit<String?> { runCatching { modelReply(c, provider, model, messages, false) {} }.getOrNull() }
+    return try { job.get(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (_: Exception) { null }
 }
+
+private fun askModel(c: Context, system: String, user: String, timeoutMs: Long = 25_000): String? =
+    boundedModelReply(c, JSONArray().put(turn("system", system)).put(turn("user", user)), timeoutMs)
 
 data class TaggedReply(val tag: LifeTag, val byAi: Boolean)
 
@@ -93,13 +103,14 @@ fun readGoal(c: Context, goal: String): Pair<Signal, Set<Signal>> {
     val fallback = outcomeFor(goal) to (goalSignals(goal) + outcomeFor(goal))
     if (goal.isBlank()) return fallback
     val key = "goalRead:" + goal.trim().lowercase().hashCode()
-    c.prefs().getString(key, null)?.let { cached -> parseGoal(cached)?.let { return it } }
+    c.prefs().getString(key, null)?.let { cached -> return parseGoal(cached) ?: fallback } // asked once per goal, success or not
     val system =
         "Map a personal goal to the daily signals it is about. Reply with JSON only: " +
             "{\"outcome\": \"SIGNAL\", \"watch\": [\"SIGNAL\", ...]}. SIGNAL is one of: " + Signal.entries.joinToString { it.name } +
             ". outcome is the one signal that shows success."
-    val raw = askModel(c, system, "Goal: \"${goal.take(300)}\"") ?: return fallback
-    val parsed = parseGoal(raw) ?: return fallback
+    if (c.provider() == Provider.SUMMARY) return fallback
+    val parsed = askModel(c, system, "Goal: \"${goal.take(300)}\"", 20_000)?.let(::parseGoal)
+    if (parsed == null) { c.prefs().edit().putString(key, "fallback").apply(); return fallback }
     c.prefs().edit().putString(key, JSONObject().put("outcome", parsed.first.name).put("watch", JSONArray(parsed.second.map { it.name })).toString()).apply()
     return parsed
 }

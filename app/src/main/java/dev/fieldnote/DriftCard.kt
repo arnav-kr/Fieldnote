@@ -75,13 +75,17 @@ internal fun rememberNormalSummary(rows: List<Event>, goal: String, demo: Boolea
     val zone = ZoneId.systemDefault()
     val today = if (demo) LocalDate.now().minusDays(1) else lastCompleteDay(System.currentTimeMillis(), zone)
     val summary by produceState<NormalSummary?>(null, rows, goal, demo) {
-        value = withContext(Dispatchers.Default) {
-            val read = runCatching { withContext(Dispatchers.IO) { readGoal(c, goal) } }.getOrNull()
+        fun build(read: Pair<Signal, Set<Signal>>?) =
             if (demo) {
                 val long = dailySignals(longSampleEvents(today, zone), dayRange(today.minusDays(TREND_PAST_TO - 1L), today), zone)
                 normalSummary(driftSampleEvents(today, zone), goal, today, zone, read).copy(trends = longTrends(long))
             } else normalSummary(rows, goal, today, zone, read) // the app loads 30 days: too short for the long check
-        }
+        // Show the card straight away with the word-based goal reading; never wait on the AI for it.
+        value = withContext(Dispatchers.Default) { build(null) }
+        // Then let the AI read the goal in the background (asked once per goal) and refresh if it changes anything.
+        val read = withContext(Dispatchers.IO) { runCatching { readGoal(c, goal) }.getOrNull() }
+        if (read != null && read != (outcomeFor(goal) to (goalSignals(goal) + outcomeFor(goal))))
+            value = withContext(Dispatchers.Default) { build(read) }
     }
     return summary
 }

@@ -260,8 +260,9 @@ fun answer(
         for (i in 0 until steps.length()) analyses.put(analysisContext(steps.getJSONObject(i), sampleLimit))
         request.put(msg("user", "Calculated results: $analyses\nRecorded events:\n$facts\nAnswer this question in ordinary language: $q"))
         try {
-            val spoken = conversationalText(modelReply(c, provider, model, request, false) {})?.let(::cleanReply)?.takeIf { it.isNotBlank() }
-            if (spoken != null) return Insight(spoken, ids, result)
+            // Time-limited: a slow on-phone model falls back to the built-in summary instead of "Thinking" forever.
+            val spoken = boundedModelReply(c, request, 60_000)?.let(::conversationalText)?.let(::cleanReply)?.takeIf { it.isNotBlank() }
+            if (spoken != null) return Insight(spoken, ids, result) else offline = true
         } catch (e: InterruptedException) { throw e } catch (_: Exception) { offline = true }
     }
     val local = buildString {

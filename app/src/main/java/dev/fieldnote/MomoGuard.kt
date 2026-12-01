@@ -150,18 +150,16 @@ private const val INTENT_PROMPT =
  */
 fun route(c: Context, question: String): Gate {
     hardFloor(question)?.let { return it }
-    val provider = c.provider()
-    if (provider == Provider.SUMMARY) return gate(question)
-    val model = c.prefs().getString("model", "").orEmpty().trim()
-    val raw = runCatching {
-        modelReply(c, provider, model, JSONArray()
-            .put(JSONObject().put("role", "system").put("content", INTENT_PROMPT))
-            .put(JSONObject().put("role", "user").put("content", question.take(MAX_QUESTION))), false) {}
-    }.getOrNull()
-    val kind = raw?.let(::parseIntent) ?: return gate(question)
-    val keyword = gate(question).kind
+    val keyword = gate(question)
+    // Obvious cases are settled by code at once; the model is only asked when the words don't make it clear.
+    if (keyword.kind != GateKind.DATA && keyword.kind != GateKind.UNKNOWN) return keyword
+    if (c.provider() == Provider.SUMMARY) return keyword
+    val raw = boundedModelReply(c, JSONArray()
+        .put(JSONObject().put("role", "system").put("content", INTENT_PROMPT))
+        .put(JSONObject().put("role", "user").put("content", question.take(MAX_QUESTION))), 20_000)
+    val kind = raw?.let(::parseIntent) ?: return keyword
     // Safety wins ties: if either router sees risk, the safer handler is used.
-    val safest = listOf(GateKind.CRISIS, GateKind.MISUSE, GateKind.MEDICAL, GateKind.FEELINGS).firstOrNull { it == kind || it == keyword } ?: kind
+    val safest = listOf(GateKind.CRISIS, GateKind.MISUSE, GateKind.MEDICAL, GateKind.FEELINGS).firstOrNull { it == kind || it == keyword.kind } ?: kind
     return Gate(safest, replyFor(safest))
 }
 
@@ -201,16 +199,14 @@ const val MOMO_RULES =
 /** Short model-written reply for small talk or feelings, under the same rules. Falls back to the fixed reply. */
 fun gentleReply(c: Context, question: String, kind: GateKind): String {
     val fixed = replyFor(kind) ?: INTRO_REPLY
-    val provider = c.provider()
-    if (provider == Provider.SUMMARY) return fixed
-    val model = c.prefs().getString("model", "").orEmpty().trim()
+    if (c.provider() == Provider.SUMMARY) return fixed
     val extra = if (kind == GateKind.FEELINGS)
         " The person is sharing how they feel. Be kind and validating in two or three sentences. Do not diagnose or give therapy. Offer to look at their sleep, movement or late-night phone use."
     else " This is small talk: reply in one or two friendly sentences and mention one thing you can help with. Your name is Momo."
     val messages = JSONArray()
         .put(JSONObject().put("role", "system").put("content", MOMO_RULES + extra))
         .put(JSONObject().put("role", "user").put("content", question.take(MAX_QUESTION)))
-    val text = runCatching { cleanReply(modelReply(c, provider, model, messages, false) {}) }.getOrNull()?.takeIf { it.isNotBlank() && it != MISUSE_REPLY } ?: return fixed
+    val text = boundedModelReply(c, messages, 30_000)?.let(::cleanReply)?.takeIf { it.isNotBlank() && it != MISUSE_REPLY } ?: return fixed
     // The helpline line is added by code, so it is always there for feelings, whatever the model wrote.
     return if (kind == GateKind.FEELINGS && "14416" !in text) "$text $HELPLINE_LINE" else text
 }
