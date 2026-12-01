@@ -190,13 +190,15 @@ internal fun YourNormalCard(rows: List<Event>, goal: String, demo: Boolean, rewi
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Momo(Modifier.size(28.dp)); Text("Momo", fontWeight = FontWeight.SemiBold, color = Lilac)
                     }
-                    MomoAiSetup(compact = true)
                     if (memory != null)
                         Text("Last time this happened (${java.time.Instant.ofEpochMilli(memory.when_).atZone(zone).toLocalDate().format(dayMonth)}), you said: “${memory.reply}”. Is it ${memory.tag.label.lowercase()} again?")
                     val done = answered
                     when {
                         done != null ->
+                        {
                             Text("Got it: ${done.tag.label}. I’ll remember this for next time." + if (!done.byAi) " (understood without AI)" else "", color = Lilac)
+                            if (done.sent.isNotBlank()) SentDetails(done.sent)
+                        }
                         alreadyAnswered -> Text("You already told me about these days. Thanks.", color = Muted)
                         thinking -> Text("Reading your answer…", color = Muted)
                         else -> {
@@ -276,4 +278,12 @@ internal fun MomoAiSetup(compact: Boolean = false) {
         }
     }
     if (compact) body() else Surface(shape = RoundedCornerShape(22.dp), color = Panel) { Box(Modifier.fillMaxWidth().padding(18.dp)) { body() } }
+}
+
+/** "See what was sent": the exact text an AI received, shown on demand. */
+@Composable
+internal fun SentDetails(sent: String) {
+    var open by remember { mutableStateOf(false) }
+    FieldTextAction({ open = !open }) { Text(if (open) "Hide what was sent" else "See what was sent") }
+    if (open) Text(sent, style = MaterialTheme.typography.bodySmall, color = Muted, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
 }

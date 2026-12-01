@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -73,37 +74,31 @@ fun ModelSettings(inform: (String) -> Unit) {
     }
     Caption("In use · "+active.label)
     Heading("Answer engine")
-    FieldChoice("Answer using",provider.label,Provider.entries.map{it.label},{label->
+    FieldChoice("Answer using",provider.label,Provider.entries.filter{it!=Provider.DEVICE}.map{it.label},{label->
         val option=Provider.entries.first{it.label==label}
-        if(provider!=option){provider=option;secret="";model="";endpoint=if(option==Provider.OPENAI)"https://api.openai.com/v1" else "http://127.0.0.1:11434"}
+        if(provider!=option){provider=option;secret="";model=option.defaultModel;endpoint=if(option==Provider.OPENAI)"https://api.openai.com/v1" else "http://127.0.0.1:11434"}
     })
+    // What a cloud AI may see. Changing it takes effect at once; the consent screen explains each level.
+    var level by remember { mutableStateOf(c.shareLevel()) }
+    var askConsent by remember { mutableStateOf(false) }
+    var afterConsent by remember { mutableStateOf<(() -> Unit)?>(null) }
+    if (provider.isCloud) {
+        FieldChoice("What Momo's AI can see",level.label,ShareLevel.entries.map{it.label},{label->
+            val chosen=ShareLevel.entries.first{it.label==label}
+            if(chosen==ShareLevel.OFF){level=chosen;p.edit().putString("aiShare",chosen.name).apply()}
+            else {afterConsent=null;askConsent=true}
+        })
+        Caption(level.explain)
+    }
+    if (askConsent) ShareConsentDialog(provider, level, onDismiss = { askConsent = false }) { chosen ->
+        level = chosen; p.edit().putString("aiShare", chosen.name).apply(); askConsent = false
+        afterConsent?.invoke(); afterConsent = null
+    }
     when (provider) {
-        Provider.SUMMARY -> Caption("Answer from the timeline saved on this phone.")
-        Provider.DEVICE -> {
-            FieldChoice("Model catalogue",catalogueEntry.name,ModelDownload.catalogue.map{it.name},{name->catalogueEntry=ModelDownload.catalogue.first{it.name==name}})
-            Caption(catalogueEntry.description+" Runs offline. One model is installed at a time.")
-            if(fileReady)Caption("Installed · "+installed)
-            FormAction(enabled = !importing && !downloading && !testing, onClick = { picker.launch(arrayOf("*/*")) }) {
-                Text(if (importing) "Importing…" else if (fileReady) "Replace model file" else "Choose model file")
-            }
-            if(transferState.isNotBlank() && transferSha==catalogueEntry.sha)Caption("$transferState · $percent%")
-            FormAction(enabled=!importing && !testing && (!downloading || transferSha==catalogueEntry.sha),onClick={
-                ModelTransferService.command(c,catalogueEntry.sha,downloading)
-            }){Text(when{
-                downloading && transferSha==catalogueEntry.sha->"Pause download"
-                transferSha==catalogueEntry.sha && transferState!="Ready" && transferState.isNotBlank()->"Continue download"
-                else->"Download "+catalogueEntry.name+" · "+(catalogueEntry.size/1000000)+" MB"
-            })}
-            if (fileReady && !importing && !downloading && !testing) FieldTextAction(onClick = {
-                releaseDeviceEngine()
-                if (localModelFile(c).delete()) {
-                    fileReady=false
-                    if(active==Provider.DEVICE){active=Provider.SUMMARY;p.edit().putString("provider",active.name).apply()}
-                }
-            }) { Text("Remove model file") }
-        }
+        Provider.SUMMARY -> Caption("Nothing leaves your phone. The drift alarm, long-term check, goal tips, replay and safety replies all work without AI.")
+        Provider.DEVICE -> Unit
         else -> {
-            Caption("When you ask a question, this provider receives recent chat context and the matching timeline evidence.")
+            Caption(if (provider == Provider.OLLAMA) "Your own server gets what Momo uses. It stays on your network." else "This provider gets only what you allow below. GPS, contacts, phone numbers and emails are never sent.")
             if (provider == Provider.OLLAMA || provider == Provider.OPENAI)
                 FormField(endpoint, { endpoint = it }, label = { Text("Server address") },
                     modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -130,7 +125,11 @@ fun ModelSettings(inform: (String) -> Unit) {
             if(discoveryError.isNotBlank())Caption(discoveryError)
         }
     }
-    FormAction(enabled = !importing && !testing && !downloading, onClick = {
+    // Removing the on-phone model (it was too slow and too weak on most phones) frees its storage.
+    if (fileReady && !downloading) FieldTextAction(onClick = {
+        releaseDeviceEngine(); if (localModelFile(c).delete()) { fileReady = false; inform("Removed the downloaded model") }
+    }) { Text("Remove downloaded model (${localModelFile(c).length() / 1_000_000} MB)") }
+    fun testAndUse() {
         val selectedProvider = provider
         val selectedEndpoint = endpoint.trim()
         val selectedModel = model.trim()
@@ -140,6 +139,7 @@ fun ModelSettings(inform: (String) -> Unit) {
         scope.launch {
         runCatching {
             val remote = selectedProvider !in setOf(Provider.DEVICE, Provider.SUMMARY)
+            val selectedModel = selectedModel.ifBlank { selectedProvider.defaultModel }
             val same = c.provider() == selectedProvider && selectedEndpoint == p.getString("endpoint", "http://127.0.0.1:11434")
             var credential = if (same && remote) p.getString("credential", "").orEmpty() else ""
             if (remote) {
@@ -165,6 +165,38 @@ fun ModelSettings(inform: (String) -> Unit) {
         }.fold({ probeStatus=if(selectedProvider==Provider.SUMMARY)"Built-in summaries enabled" else "Test reply received · Ready to use" }, { if(it is kotlinx.coroutines.CancellationException)throw it; probeStatus=it.message ?: "Connection test failed" })
         testing = false
         }
+    }
+    FormAction(enabled = !importing && !testing && !downloading, onClick = {
+        // A cloud AI is switched on only after the person has seen and chosen what it may see.
+        if (provider.isCloud && c.shareLevel() == ShareLevel.OFF) { afterConsent = { testAndUse() }; askConsent = true } else testAndUse()
     }) { Text(if (testing) "Testing connection…" else "Test and use this option") }
     if(probeStatus.isNotBlank())Caption(probeStatus)
+}
+
+/** The consent screen: what each level sends, with an example, before any data can leave the phone. */
+@Composable
+fun ShareConsentDialog(provider: Provider, current: ShareLevel, onDismiss: () -> Unit, onChoose: (ShareLevel) -> Unit) {
+    var pick by remember { mutableStateOf(if (current == ShareLevel.OFF) ShareLevel.NUMBERS else current) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("What can ${provider.shortName} see?") },
+        text = {
+            androidx.compose.foundation.lazy.LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                item { Text("Your phone does all the maths. The AI only gets what you allow. GPS, contacts, phone numbers and emails are never sent. Under every AI reply you can tap \"See what was sent\".") }
+                items(ShareLevel.entries.filter { it != ShareLevel.OFF }.size) { i ->
+                    val level = ShareLevel.entries.filter { it != ShareLevel.OFF }[i]
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.Top) {
+                        RadioButton(selected = pick == level, onClick = { pick = level })
+                        Column {
+                            Text(level.label, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                            Caption(level.explain)
+                            Caption("Example: " + level.example)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onChoose(pick) }) { Text("Allow ${pick.label.lowercase()}") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Not now") } },
+    )
 }

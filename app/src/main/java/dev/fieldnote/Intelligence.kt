@@ -131,7 +131,8 @@ fun answer(
     // Every reply says who wrote it and how long it took, so it is always clear what is AI and what is fixed text.
     fun tagged(json: JSONObject, engine: String) =
         json.put("engine", engine).put("seconds", (System.currentTimeMillis() - began) / 1000.0)
-    val aiName = when (c.provider()) { Provider.DEVICE -> "On-phone AI"; Provider.GEMINI -> "Gemini"; Provider.CLAUDE -> "Claude"; else -> "AI" }
+    val aiName = c.provider().shortName
+    val level = c.effectiveLevel()
     if (focused == null) {
         val checked = route(c, q)
         val guard = JSONObject().put("guard", checked.kind.name)
@@ -139,6 +140,7 @@ fun answer(
             GateKind.DATA -> Unit
             GateKind.SMALL_TALK, GateKind.FEELINGS -> {
                 val spoken = gentleReply(c, q, checked.kind, onText)
+                if (spoken.byAi) guard.put("sent", spoken.sent)
                 return Insight(spoken.text, emptyList(), tagged(guard, if (spoken.byAi) aiName else "Fixed reply"))
             }
             else -> return Insight(checked.reply ?: UNKNOWN_REPLY, emptyList(), tagged(guard, "Safety reply"))
@@ -172,8 +174,9 @@ fun answer(
     var offline = false
     var follow = JSONArray()
     val history =
-        JSONArray(previous.takeLast(if (provider == Provider.DEVICE) 2 else 8).map { msg(it.first, it.second.take(1200)) }).put(msg("user", q.take(2000)))
-    if (focused == null && provider !in setOf(Provider.SUMMARY, Provider.DEVICE)) {
+        JSONArray(previous.takeLast(8).map { msg(it.first, it.second.take(1200)) }).put(msg("user", q.take(2000)))
+    // The query-planning call sends only the question; it is skipped at "Numbers only" to send as little as possible.
+    if (focused == null && c.aiAllowed() && level != ShareLevel.NUMBERS) {
         runCatching {
                 val request =
                     JSONArray()
@@ -192,7 +195,9 @@ fun answer(
                             )
                         )
                 for (i in 0 until history.length()) request.put(history[i])
-                val plan = JSONObject(modelReply(c, provider, model, request, true) {})
+                val safe = scrubbed(request)
+                SentLog.record(sentText(safe))
+                val plan = JSONObject(modelReply(c, provider, model.ifBlank { provider.defaultModel }, safe, true) {})
                 follow = plan.optJSONArray("follow_up") ?: JSONArray()
                 op = plan.optString("operation").takeIf { it in operations } ?: op
                 src = plan.optString("source").takeIf { it in sources }.orEmpty()
@@ -249,7 +254,7 @@ fun answer(
     if (steps.length() > 0) result.put("follow_up", steps)
     val ids = (0 until evidence.length()).map { evidence.getJSONObject(it).getLong("id") }
     val describeMoment = correctedMomentDescriptions(rows, if (op == "replay_as_of") anchor else now)
-    if (provider != Provider.SUMMARY && !offline) {
+    if (c.aiAllowed() && !offline) {
         val request =
             JSONArray()
                 .put(
@@ -258,19 +263,25 @@ fun answer(
                         MOMO_RULES + " Answer from the supplied investigation only. Distinguish observations from interpretations. Mention gaps and counterexamples. Speak directly to the person in plain conversational sentences. Never print JSON, tool arguments, or field names.",
                     )
                 )
-        for (i in 0 until history.length()) request.put(history[i])
-        val summaries = rows.asSequence().filter { it.id in ids }.toList().takeLast(if (provider == Provider.DEVICE) 6 else 24)
-        val facts = summaries.joinToString("\n") {
-            "${date(it.start)} ${clock(it.start)}  ${describeMoment(it).take(300)}"
+        // What the AI sees depends on the person's sharing level (AiSharing.kt). Numbers always come from the phone's own maths.
+        if (level != ShareLevel.NUMBERS) for (i in 0 until history.length() - 1) request.put(history[i])
+        val zone = java.time.ZoneId.systemDefault()
+        val numbers = numbersSummary(rows, lastCompleteDay(now, zone), zone)
+        val summaries = rows.asSequence().filter { it.id in ids }.toList().takeLast(24)
+        val data = when (level) {
+            ShareLevel.OFF, ShareLevel.NUMBERS -> numbers
+            ShareLevel.HABITS -> numbers + "\nMoments:\n" + summaries.mapNotNull { habitLine(it, ShareLevel.HABITS, describeMoment) }.joinToString("\n")
+            ShareLevel.FULL -> {
+                val analyses = JSONArray().put(analysisContext(result, 6))
+                for (i in 0 until steps.length()) analyses.put(analysisContext(steps.getJSONObject(i), 6))
+                numbers + "\nCalculated results: $analyses\nRecorded events:\n" + summaries.mapNotNull { habitLine(it, ShareLevel.FULL, describeMoment) }.joinToString("\n")
+            }
         }
-        val sampleLimit = if (provider == Provider.DEVICE) 2 else 6
-        val analyses = JSONArray().put(analysisContext(result, sampleLimit))
-        for (i in 0 until steps.length()) analyses.put(analysisContext(steps.getJSONObject(i), sampleLimit))
-        request.put(msg("user", "Calculated results: $analyses\nRecorded events:\n$facts\nAnswer this question in ordinary language: $q"))
+        request.put(msg("user", "$data\n\nQuestion from the person: $q"))
         try {
             // Time-limited: a slow on-phone model falls back to the built-in summary instead of "Thinking" forever.
             val spoken = boundedModelReply(c, request, 60_000, onText = onText)?.let(::conversationalText)?.let(::cleanReply)?.takeIf { it.isNotBlank() }
-            if (spoken != null) return Insight(spoken, ids, tagged(result, aiName)) else offline = true
+            if (spoken != null) return Insight(spoken, ids, tagged(result, aiName).put("sent", SentLog.latest())) else offline = true
         } catch (e: InterruptedException) { throw e } catch (_: Exception) { offline = true }
     }
     val local = buildString {

@@ -23,15 +23,29 @@ import javax.crypto.spec.GCMParameterSpec
 import org.json.JSONArray
 import org.json.JSONObject
 
-enum class Provider(val label: String) {
-    SUMMARY("Built-in summaries"), DEVICE("On this phone"), OLLAMA("Ollama server"),
-    OPENAI("OpenAI / compatible API"), GEMINI("Google Gemini"), CLAUDE("Anthropic Claude")
+enum class Provider(val label: String, val defaultModel: String = "") {
+    SUMMARY("No AI (built-in insights)"),
+    GROQ("Groq · free, fast, doesn't train on your data", "llama-3.3-70b-versatile"),
+    CEREBRAS("Cerebras · free", "llama-3.3-70b"),
+    OLLAMA("Your own server (Ollama)"),
+    GEMINI("Google Gemini · free tier: Google may use the data"),
+    CLAUDE("Anthropic Claude"),
+    OPENAI("Other OpenAI-compatible API"),
+    /** Removed from the app (too slow and too weak on most phones). Kept only so old settings migrate. */
+    DEVICE("On this phone (removed)"),
 }
+
+/** Providers that speak the OpenAI chat-completions format. */
+val Provider.openAiStyle get() = this == Provider.OPENAI || this == Provider.GROQ || this == Provider.CEREBRAS
+
+/** Cloud providers: data leaves the phone, so the sharing level and consent apply. */
+val Provider.isCloud get() = this != Provider.SUMMARY && this != Provider.DEVICE && this != Provider.OLLAMA
 
 fun Context.provider(): Provider {
     val saved = prefs().getString("provider", null)
-    return Provider.entries.find { it.name == saved }
+    val found = Provider.entries.find { it.name == saved }
         ?: if (prefs().getString("model", "").isNullOrBlank()) Provider.SUMMARY else Provider.OLLAMA
+    return if (found == Provider.DEVICE) Provider.SUMMARY else found // the on-phone model was removed
 }
 
 private fun key(): SecretKey {
@@ -65,6 +79,8 @@ fun modelEndpoint(provider: Provider, base: String, model: String): URI {
     val endpoint = when (provider) {
         Provider.OLLAMA -> base.trimEnd('/') + "/api/chat"
         Provider.OPENAI -> base.trimEnd('/') + "/chat/completions"
+        Provider.GROQ -> "https://api.groq.com/openai/v1/chat/completions"
+        Provider.CEREBRAS -> "https://api.cerebras.ai/v1/chat/completions"
         Provider.GEMINI -> {
             require(model.matches(Regex("[A-Za-z0-9._-]+"))) { "Enter a model ID." }
             "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
@@ -211,7 +227,7 @@ internal fun modelRequest(c: Context, provider: Provider, model: String, message
                 Provider.CLAUDE -> response.getJSONArray("content").let { blocks ->
                     (0 until blocks.length()).joinToString("") { blocks.getJSONObject(it).optString("text") }
                 }
-                Provider.OPENAI -> response.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
+                Provider.OPENAI, Provider.GROQ, Provider.CEREBRAS -> response.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
                 else -> response.getJSONObject("message").getString("content")
             }
             reply.also(onText)
@@ -252,7 +268,7 @@ fun warmUpDeviceModel(c: Context) {
 }
 internal fun availableModels(provider:Provider,base:String,key:String):List<String>{
     val endpoint=when(provider){
-        Provider.OLLAMA,Provider.OPENAI->{
+        Provider.OLLAMA,Provider.OPENAI,Provider.GROQ,Provider.CEREBRAS->{
             val checked=modelEndpoint(provider,base,"probe")
             checked.toString().removeSuffix(if(provider==Provider.OLLAMA)"/api/chat" else "/chat/completions")+
                 if(provider==Provider.OLLAMA)"/api/tags" else "/models"

@@ -75,10 +75,12 @@ fun boundedModelReply(
     stopWhen: ((String) -> Boolean)? = null,
     onText: (String) -> Unit = {},
 ): String? {
+    if (!c.aiAllowed()) return null // no AI chosen, or sharing is Off: nothing leaves the phone
     val provider = c.provider()
-    if (provider == Provider.SUMMARY) return null
-    val model = c.prefs().getString("model", "").orEmpty().trim()
-    val job = modelCalls.submit<String?> { runCatching { modelReply(c, provider, model, messages, false, stopWhen, onText) }.getOrNull() }
+    val model = c.prefs().getString("model", "").orEmpty().trim().ifBlank { provider.defaultModel }
+    val safe = scrubbed(messages) // GPS, emails, phone numbers and links never leave the phone
+    SentLog.record(sentText(safe))
+    val job = modelCalls.submit<String?> { runCatching { modelReply(c, provider, model, safe, false, stopWhen, onText) }.getOrNull() }
     return try { job.get(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (_: Exception) { null }
 }
 
@@ -88,7 +90,7 @@ val jsonDone: (String) -> Boolean = { it.contains('{') && it.trimEnd().endsWith(
 private fun askModel(c: Context, system: String, user: String, timeoutMs: Long = 25_000): String? =
     boundedModelReply(c, JSONArray().put(turn("system", system)).put(turn("user", user)), timeoutMs, jsonDone)
 
-data class TaggedReply(val tag: LifeTag, val byAi: Boolean)
+data class TaggedReply(val tag: LifeTag, val byAi: Boolean, val sent: String = "")
 
 /** The AI's job: understand a free-text answer. Blocking: call off the main thread. */
 fun tagReply(c: Context, reply: String, moved: List<Signal>): TaggedReply {
@@ -104,7 +106,7 @@ fun tagReply(c: Context, reply: String, moved: List<Signal>): TaggedReply {
             "\"nothing really\" -> {\"tag\": \"NOTHING\"}"
     val raw = askModel(c, system, "Signals that changed: ${moved.joinToString { it.label }}. Their answer: \"${reply.take(400)}\"")
     val ai = raw?.let(::parseTag)
-    return if (ai != null) TaggedReply(ai, true) else TaggedReply(keywordTag(reply), false)
+    return if (ai != null) TaggedReply(ai, true, SentLog.latest()) else TaggedReply(keywordTag(reply), false)
 }
 
 /** The AI reads a goal written in the person's own words. Cached per goal text. Falls back to keywords. */
@@ -117,7 +119,7 @@ fun readGoal(c: Context, goal: String): Pair<Signal, Set<Signal>> {
         "Map a personal goal to the daily signals it is about. Reply with JSON only: " +
             "{\"outcome\": \"SIGNAL\", \"watch\": [\"SIGNAL\", ...]}. SIGNAL is one of: " + Signal.entries.joinToString { it.name } +
             ". outcome is the one signal that shows success."
-    if (c.provider() == Provider.SUMMARY) return fallback
+    if (!c.aiAllowed()) return fallback
     val parsed = askModel(c, system, "Goal: \"${goal.take(300)}\"", 20_000)?.let(::parseGoal)
     if (parsed == null) { c.prefs().edit().putString(key, "fallback").apply(); return fallback }
     c.prefs().edit().putString(key, JSONObject().put("outcome", parsed.first.name).put("watch", JSONArray(parsed.second.map { it.name })).toString()).apply()

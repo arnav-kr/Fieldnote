@@ -415,7 +415,6 @@ fun Fieldnote(notification: Int, startBridge: () -> Unit) {
                     }
                     else -> {
                         Text("Ask Momo",style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Bold)
-                        MomoAiSetup()
                         val list = rememberLazyListState()
                         LaunchedEffect(messages.size, busy, partial.isEmpty()) {
                             if (messages.isNotEmpty()) list.scrollToItem(if (busy) messages.size else messages.lastIndex)
@@ -443,6 +442,7 @@ fun Fieldnote(notification: Int, startBridge: () -> Unit) {
                                     analysis?.optString("engine")?.takeIf { role != "user" && it.isNotBlank() }?.let { engine ->
                                         Caption(engine + " · " + "%.1f s".format(analysis.optDouble("seconds", 0.0)))
                                     }
+                                    analysis?.optString("sent")?.takeIf { role != "user" && it.isNotBlank() }?.let { SentDetails(it) }
                                     if (
                                         role == "user" &&
                                             !demo &&

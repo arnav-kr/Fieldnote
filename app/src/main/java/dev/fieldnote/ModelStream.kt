@@ -29,7 +29,7 @@ internal fun readModelStream(reader: BufferedReader, provider: Provider, onText:
         val packet = JSONObject(event)
         require(!packet.has("error")) { "The model stopped answering." }
         val text = when (provider) {
-            Provider.OPENAI -> {
+            Provider.OPENAI, Provider.GROQ, Provider.CEREBRAS -> {
                 val choice = packet.optJSONArray("choices")?.optJSONObject(0)
                 if (choice?.isNull("finish_reason") == false) finished = true
                 choice?.optJSONObject("delta")?.optString("content").orEmpty()
