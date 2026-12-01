@@ -99,14 +99,33 @@ def staged_changes() -> list[FileChange]:
         elif current is None or line.startswith("--- "):
             continue
         elif line.startswith("@@"):
-            m = DECL_RE.match(line.split("@@", 2)[-1])
-            if m and m.group(1) not in current.contexts:
-                current.contexts.append(m.group(1))
+            name = enclosing_declaration(current, line)
+            if name and name not in current.contexts:
+                current.contexts.append(name)
         elif line.startswith("+"):
             current.plus.append(line[1:])
         elif line.startswith("-"):
             current.minus.append(line[1:])
     return list(files.values())
+
+
+_blob_cache: dict[str, list[str]] = {}
+
+
+def enclosing_declaration(change: FileChange, hunk_header: str) -> str | None:
+    """Name of the function or class around a hunk, read from the staged file."""
+    m = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)", hunk_header)
+    if not m or change.status == "D":
+        return None
+    if change.path not in _blob_cache:
+        _blob_cache[change.path] = git("show", f":{change.path}").splitlines()
+    lines = _blob_cache[change.path]
+    for index in range(min(int(m.group(1)), len(lines)) - 1, -1, -1):
+        decl = DECL_RE.match(lines[index])
+        if decl and re.search(r"\b(fun|def|function|class|object|interface|struct|fn|func)\s",
+                              lines[index]):
+            return decl.group(1)
+    return None
 
 
 def staged_diff_text(limit: int = 14000) -> str:
