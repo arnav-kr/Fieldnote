@@ -27,12 +27,10 @@ concurrency:
 jobs:
   readme:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     if: github.actor != 'github-actions[bot]'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
+      - uses: actions/checkout@v5
       - name: Check for the Gemini secret
         id: key
         env:
