@@ -75,11 +75,14 @@ class DriftTest {
     }
 
     @Test
-    fun goalDoublesTheRightSignals() {
-        assertEquals(2.0, weightFor(Signal.SLEEP, goalSignals("I want to sleep better")), 0.0)
-        assertEquals(1.0, weightFor(Signal.STEPS, goalSignals("I want to sleep better")), 0.0)
-        assertEquals(2.0, weightFor(Signal.PICKUPS, goalSignals("Help me notice when I get distracted")), 0.0)
-        assertEquals(3.0, weightFor(Signal.RESTING_HR, goalSignals("Keep my heart healthy")), 0.0)
+    fun goalDoesNotChangeTheAlarmOnlyTheOrder() {
+        val days = sampleDays()
+        val sleepGoal = evaluateDrift(days, "Help me sleep better")
+        val moveGoal = evaluateDrift(days, "Help me move more")
+        assertEquals(sleepGoal.score, moveGoal.score, 1e-9)
+        assertEquals(sleepGoal.state, moveGoal.state)
+        assertTrue(sleepGoal.moved.first().signal in goalSignals("Help me sleep better"))
+        assertTrue(moveGoal.moved.first().signal in goalSignals("Help me move more"))
     }
 
     @Test

@@ -12,7 +12,8 @@ import kotlin.math.sqrt
  *
  * 1. dailySignals: the timeline becomes one row of numbers per day.
  * 2. evaluateDrift: each number is compared with the person's own 14-day normal (Bio360 baseline-relative
- *    deviation), kept only when it lasts (persistence), weighted by the goal, and combined into one drift score
+ *    deviation), kept only when it lasts (persistence), and combined into one drift score. The goal does NOT
+ *    change the alarm; it only sorts what is shown and aims Momo's suggestion
  *    (Bio360 Event Confidence Score).
  * 3. goalContrast: for the goal's outcome signal, compares the best and worst days to find what differs.
  *
@@ -107,7 +108,10 @@ fun dailySignals(events: List<Event>, days: List<LocalDate>, zone: ZoneId): List
         DaySignals(day, values)
     }
 
-/** Which signals count double for a goal. Plain keyword rules; the goal text is the person's own words. */
+/**
+ * Signals linked to a goal. Used ONLY to sort the card (goal numbers first) and to aim Momo's suggestion.
+ * The drift alarm itself ignores the goal, so it never misses a drift outside what the person is watching.
+ */
 fun goalSignals(goal: String): Set<Signal> {
     val g = goal.lowercase()
     val out = mutableSetOf<Signal>()
@@ -118,8 +122,8 @@ fun goalSignals(goal: String): Set<Signal> {
     return out
 }
 
-fun weightFor(signal: Signal, goal: Set<Signal>): Double =
-    (if (signal == Signal.RESTING_HR) 1.5 else 1.0) * (if (signal in goal) 2.0 else 1.0)
+/** Bio360 signal weighting: by physiological relevance, the same for everyone. Body signal counts a bit more. */
+fun weightFor(signal: Signal): Double = if (signal == Signal.RESTING_HR) 1.5 else 1.0
 
 data class Normal(val mean: Double, val spread: Double, val days: Int)
 
@@ -162,22 +166,23 @@ data class DriftReport(
     val score: Double,
     val daysInARow: Int,
     val signals: List<SignalDrift>,
+    val goal: Set<Signal> = emptySet(),
 ) {
-    /** The signals that moved, most important first. */
-    val moved get() = signals.filter { it.deviation >= 1 }.sortedByDescending { it.contribution }
+    /** The signals that moved: goal-linked ones first, then by size. */
+    val moved get() = signals.filter { it.deviation >= 1 }.sortedWith(compareByDescending<SignalDrift> { it.signal in goal }.thenByDescending { it.contribution })
 }
 
 const val WATCH_AT = 0.5
 const val DRIFT_AT = 1.0
 
 /** Drift score for one day (Bio360 Event Confidence Score): sum(S * W * P) / sum(W). */
-fun scoreDay(days: List<DaySignals>, index: Int, goal: Set<Signal>): Pair<Double, List<SignalDrift>>? {
+fun scoreDay(days: List<DaySignals>, index: Int): Pair<Double, List<SignalDrift>>? {
     val parts =
         Signal.entries.mapNotNull { signal ->
             val s = deviation(days, index, signal) ?: return@mapNotNull null
             val recent = (max(0, index - 2)..index).mapNotNull { deviation(days, it, signal) }
             val persistence = recent.count { it >= 1.0 } / 3.0
-            SignalDrift(signal, days[index].values.getValue(signal), normalBefore(days, index, signal)!!, s, persistence, weightFor(signal, goal))
+            SignalDrift(signal, days[index].values.getValue(signal), normalBefore(days, index, signal)!!, s, persistence, weightFor(signal))
         }
     if (parts.isEmpty()) return null
     return parts.sumOf { it.contribution } / parts.sumOf { it.weight } to parts
@@ -190,12 +195,11 @@ fun scoreDay(days: List<DaySignals>, index: Int, goal: Set<Signal>): Pair<Double
 fun evaluateDrift(days: List<DaySignals>, goal: String): DriftReport {
     val last = days.indexOfLast { it.values.isNotEmpty() }
     if (last < 0) return DriftReport(days.lastOrNull()?.day ?: LocalDate.now(), DriftState.LEARNING, 0.0, 0, emptyList())
-    val wanted = goalSignals(goal)
-    val today = scoreDay(days, last, wanted) ?: return DriftReport(days[last].day, DriftState.LEARNING, 0.0, 0, emptyList())
+    val today = scoreDay(days, last) ?: return DriftReport(days[last].day, DriftState.LEARNING, 0.0, 0, emptyList())
     val (score, parts) = today
     var inARow = 0
     for (i in last downTo 0) {
-        val s = scoreDay(days, i, wanted)?.first ?: break
+        val s = scoreDay(days, i)?.first ?: break
         if (s >= WATCH_AT) inARow++ else break
     }
     val lasting = parts.count { it.persistence >= 0.66 && it.deviation >= 1.0 }
@@ -205,7 +209,7 @@ fun evaluateDrift(days: List<DaySignals>, goal: String): DriftReport {
             score >= WATCH_AT -> DriftState.WATCH
             else -> DriftState.STEADY
         }
-    return DriftReport(days[last].day, state, score, inARow, parts)
+    return DriftReport(days[last].day, state, score, inARow, parts, goalSignals(goal))
 }
 
 /** For the goal tips: the signal that measures success, and whether higher is better. */
