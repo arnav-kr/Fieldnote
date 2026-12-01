@@ -141,7 +141,7 @@ internal fun StatusCard(s: NormalSummary, open: () -> Unit) {
     val moved = r.moved.map { it.signal }.take(2)
     val n = moved.maxOfOrNull { daysOff(s.days, it) }?.coerceAtLeast(1) ?: r.daysInARow
     val (word, symbol, color, reason) = when (r.state) {
-        DriftState.LEARNING -> Quad("Learning", "…", Muted, "Getting to know you: day ${s.daysWithData.coerceAtMost(14)} of 14.")
+        DriftState.LEARNING -> Quad("Learning", "…", Muted, "Getting to know you: day ${s.daysWithData.coerceAtMost(TWIN_READY_DAYS - 1)} of $TWIN_READY_DAYS.")
         DriftState.STEADY -> Quad("Steady", "✓", SteadyC, "You're right on your normal.")
         DriftState.WATCH -> Quad("Watch", "◐", WatchC, "${joinSpoken(moved).replaceFirstChar { it.uppercase() }} slipping. $n ${if (n == 1) "day" else "days"} off your normal.")
         DriftState.DRIFTING -> Quad("Drifting", "↗", DriftC, "Your ${joinSpoken(moved)} ${if (moved.size > 1) "have" else "has"} been off your normal for $n days.")
@@ -175,6 +175,9 @@ internal fun StatusCard(s: NormalSummary, open: () -> Unit) {
         }
     }
 }
+
+/** A normal needs MIN_BASELINE_DAYS days, plus one more day to compare with it. */
+private const val TWIN_READY_DAYS = MIN_BASELINE_DAYS + 1
 
 private data class Quad(val a: String, val b: String, val c: Color, val d: String)
 
@@ -258,7 +261,7 @@ internal fun TwinPage(rows: List<Event>, prefs: SharedPreferences, demo: Boolean
         Text("Your twin is you on a normal week, learned from your last 14 days.", color = Muted)
         if (s == null) { Caption("Working out your normal…"); return@Column }
         if (s.report.state == DriftState.LEARNING) {
-            EmptyNote("Getting to know you", "Day ${s.daysWithData.coerceAtMost(14)} of 14. Your twin appears once there are 5 days of data.")
+            EmptyNote("Getting to know you", "Day ${s.daysWithData.coerceAtMost(TWIN_READY_DAYS - 1)} of $TWIN_READY_DAYS. Your twin appears once there are $TWIN_READY_DAYS days of data.")
             return@Column
         }
         val points = remember(s) { twinPoints(s.days) }
