@@ -27,9 +27,9 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val Helps = Color(0xff88dcba)
-private val Hurts = Color(0xffffcd90)
-private val Line2 = Color(0xff3a3a3f)
+private val Helps: Color @Composable get() = LocalFieldPalette.current.good
+private val Hurts: Color @Composable get() = LocalFieldPalette.current.watch
+private val Line2: Color @Composable get() = LocalFieldPalette.current.track
 
 /** Everything Discover shows, worked out off the UI thread. */
 internal data class DiscoverData(
@@ -73,7 +73,7 @@ internal fun DiscoverBody(rows: List<Event>, prefs: SharedPreferences, demo: Boo
             Text(when (g) { Goal.FOCUS -> "Focus"; Goal.SLEEP -> "Sleep"; Goal.MOVE -> "Move" },
                 Modifier.clip(RoundedCornerShape(50)).background(if (on) Lilac else Panel).clickable { goalText = text; prefs.edit().putString("goal", text).apply() }
                     .padding(horizontal = 18.dp, vertical = 9.dp),
-                color = if (on) Color(0xff211d2a) else Ink, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
+                color = if (on) FieldColors.OnAccent else Ink, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
         }
     }
     val d = rememberDiscover(rows, goal, demo)
@@ -121,6 +121,7 @@ private fun GoalHeader(d: DiscoverData) {
 /** Help-vs-hurt bars around a centre line; "seen on x of y days" under each. */
 @Composable
 private fun LeverChart(d: DiscoverData) {
+    val pal = LocalFieldPalette.current
     Surface(shape = RoundedCornerShape(22.dp), color = Panel) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("What goes with your better days", fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -132,10 +133,10 @@ private fun LeverChart(d: DiscoverData) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Canvas(Modifier.weight(1f).height(18.dp)) {
                             val mid = size.width / 2
-                            drawLine(Line2, Offset(mid, 0f), Offset(mid, size.height), 2.dp.toPx())
+                            drawLine(pal.track, Offset(mid, 0f), Offset(mid, size.height), 2.dp.toPx())
                             val w = (mid - 4.dp.toPx()) * (l.relative / max).toFloat()
                             val x = if (l.helps) mid + 2.dp.toPx() else mid - 2.dp.toPx() - w
-                            drawRoundRect(if (l.helps) Helps else Hurts, Offset(x, 2.dp.toPx()), Size(w, size.height - 4.dp.toPx()), CornerRadius(5.dp.toPx()))
+                            drawRoundRect(if (l.helps) pal.good else pal.watch, Offset(x, 2.dp.toPx()), Size(w, size.height - 4.dp.toPx()), CornerRadius(5.dp.toPx()))
                         }
                         Text(l.amount, Modifier.padding(start = 10.dp).width(128.dp), color = if (l.helps) Helps else Hurts, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
                     }
@@ -168,19 +169,19 @@ private fun PlanCard(d: DiscoverData, prefs: SharedPreferences) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Your plan", fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Caption(if (lever != null) "From your strongest pattern: ${lever.name.lowercase()}" else "A starting plan")
-            Row(Modifier.fillMaxWidth().background(Color(0xff2b2b30), RoundedCornerShape(16.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().background(FieldColors.SurfaceHigh, RoundedCornerShape(16.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("IF", Modifier.width(52.dp), color = Muted, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 Text(cue, fontSize = 17.sp)
             }
             Text("↓", Modifier.fillMaxWidth().padding(start = 18.dp), color = Lilac, fontSize = 18.sp)
-            Row(Modifier.fillMaxWidth().background(Color(0xff2e2b3d), RoundedCornerShape(16.dp)).border(1.dp, Lilac.copy(alpha = .5f), RoundedCornerShape(16.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().background(FieldColors.AccentSoft, RoundedCornerShape(16.dp)).border(1.dp, Lilac.copy(alpha = .5f), RoundedCornerShape(16.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("THEN", Modifier.width(52.dp), color = Lilac, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 Text(action, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             }
             if (started == 0L) {
                 Text("Try it for 5 days", Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(Lilac).clickable {
                     started = System.currentTimeMillis(); prefs.edit().putLong(key, started).apply()
-                }.padding(vertical = 12.dp), color = Color(0xff211d2a), fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }.padding(vertical = 12.dp), color = FieldColors.OnAccent, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             } else {
                 val done = ((System.currentTimeMillis() - started) / (24 * 60 * MIN)).toInt().coerceIn(0, 5)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -254,6 +255,7 @@ private fun NextDayCard(n: NextDay?) {
 /** Unlocks per hour across the day, with your calmest 2 hours marked. */
 @Composable
 private fun CalmHoursCard(byHour: DoubleArray?) {
+    val pal = LocalFieldPalette.current
     byHour ?: return
     val (best, worst) = calmestHours(byHour)
     FindingCard("Your calmest hours", "Your phone is quietest ${hourText(best.first)}–${hourText(best.first + 2)}: ${best.second.roundToInt()} unlocks an hour, vs ${worst.second.roundToInt()} at ${hourText(worst.first)}–${hourText(worst.first + 2)}", Sciences.CALM_HOURS) {
@@ -263,7 +265,7 @@ private fun CalmHoursCard(byHour: DoubleArray?) {
             val gap = 3.dp.toPx(); val w = (size.width - gap * (hours.size - 1)) / hours.size
             hours.forEachIndexed { i, h ->
                 val v = byHour[h]; val bh = (size.height * (v / max)).toFloat().coerceAtLeast(3.dp.toPx())
-                val c = if (h == best.first || h == best.first + 1) Helps else if (h == worst.first || h == worst.first + 1) Hurts else Line2
+                val c = if (h == best.first || h == best.first + 1) pal.good else if (h == worst.first || h == worst.first + 1) pal.watch else pal.track
                 drawRoundRect(c, Offset(i * (w + gap), size.height - bh), Size(w, bh), CornerRadius(3.dp.toPx()))
             }
         }

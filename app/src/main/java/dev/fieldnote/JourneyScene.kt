@@ -25,7 +25,8 @@ import kotlin.math.*
         if(lat==null||lon==null)null else Triple(e.start,lat,lon)
     }.sortedBy { it.first }}
     val current=events.lastOrNull { it.source in setOf("app","google") && time in it.start..maxOf(it.end,it.start+60000) }
-    Surface(shape=RoundedCornerShape(22.dp),color=Color(0xff202329)){
+    val pal=LocalFieldPalette.current
+    Surface(shape=RoundedCornerShape(22.dp),color=pal.panel,modifier=Modifier.fieldCard(RoundedCornerShape(22.dp))){
         Column(Modifier.fillMaxWidth().padding(16.dp)){
             if(fixes.isNotEmpty()) Canvas(Modifier.fillMaxWidth().height(140.dp)){
                 val lat=fixes.map { it.second };val lon=fixes.map { it.third }
@@ -33,7 +34,7 @@ import kotlin.math.*
                 val ratio=cos(Math.toRadians(midY)).coerceAtLeast(.01)
                 val scale=min(size.width*.82/(max(.0001,lon.max()-lon.min())*ratio),size.height*.8/max(.0001,lat.max()-lat.min()))
                 fun pos(f:Triple<Long,Double,Double>)=Offset((center.x+(f.third-midX)*scale*ratio).toFloat(),(center.y-(f.second-midY)*scale).toFloat())
-                fixes.zipWithNext().forEach { (a,b)->drawLine(if(b.first<=time)Color(0xffc6b9ef) else Color.DarkGray,pos(a),pos(b),4.dp.toPx(),StrokeCap.Round) }
+                fixes.zipWithNext().forEach { (a,b)->drawLine(if(b.first<=time)pal.accent else pal.track,pos(a),pos(b),4.dp.toPx(),StrokeCap.Round) }
                 fixes.lastOrNull { it.first<=time }?.let { fix->
                     val foot=pos(fix)
                     val next=fixes.firstOrNull { it.first>time }?.takeIf { it.first-fix.first<=5*MIN }
@@ -43,8 +44,8 @@ import kotlin.math.*
                     drawCircle(Color(0xffdfb897),4.dp.toPx(),head)
                     drawLine(Color(0xffb9a9e5),at+Offset(0f,-13.dp.toPx()),at+Offset(0f,-6.dp.toPx()),7.dp.toPx(),StrokeCap.Round)
                     val step=if(next==null)0f else sin(progress*20f)*3.dp.toPx()
-                    drawLine(Color.LightGray,at+Offset(0f,-6.dp.toPx()),at+Offset(-2.dp.toPx()-step,0f),2.dp.toPx(),StrokeCap.Round)
-                    drawLine(Color.LightGray,at+Offset(0f,-6.dp.toPx()),at+Offset(2.dp.toPx()+step,0f),2.dp.toPx(),StrokeCap.Round)
+                    drawLine(pal.muted,at+Offset(0f,-6.dp.toPx()),at+Offset(-2.dp.toPx()-step,0f),2.dp.toPx(),StrokeCap.Round)
+                    drawLine(pal.muted,at+Offset(0f,-6.dp.toPx()),at+Offset(2.dp.toPx()+step,0f),2.dp.toPx(),StrokeCap.Round)
                 }
             }else Caption("No route recorded for this day")
             Caption("On the phone");Text(current?.let(::momentLabel)?:"No activity recorded at this time")
@@ -56,8 +57,8 @@ import kotlin.math.*
         Column {Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
             if(playing && hr!=null && hr.value>0){
                 val scale by rememberInfiniteTransition(label="Pulse").animateFloat(1f,1.22f,infiniteRepeatable(tween((30000/hr.value).toInt().coerceIn(100,1500)),RepeatMode.Reverse),label="Recorded pulse")
-                Text("♥",Modifier.graphicsLayer {scaleX=scale;scaleY=scale},color=Color(0xffffab9f))
-            }else Text("♥",color=Color(0xffffab9f))
+                Text("♥",Modifier.graphicsLayer {scaleX=scale;scaleY=scale},color=pal.heart)
+            }else Text("♥",color=pal.heart)
             Caption(" Heart rate")
         };Text(hr?.let { "${it.value.roundToInt()} bpm · ${clock(it.start)}" }?:"—")}
         Column {Caption("Steps so far");Text(if(steps.isEmpty())"—" else "%,d".format(steps.sumOf { it.value }.toInt()))}

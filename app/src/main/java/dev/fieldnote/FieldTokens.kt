@@ -27,33 +27,74 @@ internal data class FieldPalette(
     val good: Color, val bad: Color, val dock: Color,
     /** The hero gradient (Replay): bold, Wrapped-style. */
     val hero: List<Color>, val onHero: Color,
+    /** Plain grouped panels (settings rows, chips, bubbles). */
+    val panel: Color = surface,
+    /** Text and glyphs drawn on an accent fill. */
+    val onAccent: Color = darkInk,
+    /** A soft accent-tinted fill (plan box, Momo note on dark, selected rows). */
+    val accentSoft: Color = surfaceHigh,
+    /** Status: steady, watch, drifting. Always shown with a word and a symbol too. */
+    val steady: Color = good, val watch: Color = phone, val drift: Color = bad,
+    /** Text on a filled status circle. */
+    val onStatus: Color = darkInk,
+    /** Chart tracks and faint lines. */
+    val track: Color = hairline,
+    /** Bottom sheets, dialogs and menus. */
+    val sheet: Color = surface,
+    /** Disabled control fill. */
+    val disabled: Color = surfaceHigh,
+    /** The bold "Discovery of the day" card. */
+    val feature: Color = accent, val onFeature: Color = onAccent,
+    /** Momo's lilac (the mascot is the same in both themes). */
+    val momo: Color = Color(0xffb5a1ed),
 )
 
 internal val LightPalette = FieldPalette(
     light = true,
     canvas = Color(0xfff4f4f7), surface = Color.White, surfaceHigh = Color(0xffeeeef3), hairline = Color(0xffe3e3ea),
-    ink = Color(0xff111114), muted = Color(0xff5d5d66), faint = Color(0xff8a8a94), darkInk = Color(0xff111114), accent = Color(0xff6c4dff),
-    sleep = Color(0xff5b4dff), move = Color(0xff00b36b), phone = Color(0xffff7a00), heart = Color(0xffff2d6f),
-    good = Color(0xff008f55), bad = Color(0xffe0245e), dock = Color.White,
+    ink = Color(0xff111114), muted = Color(0xff5d5d66), faint = Color(0xff7c7c86), darkInk = Color(0xff111114), accent = Color(0xff6c4dff),
+    sleep = Color(0xff5b4dff), move = Color(0xff00a463), phone = Color(0xffe86f00), heart = Color(0xffeb1f62),
+    good = Color(0xff008f55), bad = Color(0xffd81b57), dock = Color.White,
     hero = listOf(Color(0xff5b2cff), Color(0xffc13cff), Color(0xffff4f81), Color(0xffff9a3c)), onHero = Color.White,
+    panel = Color.White, onAccent = Color.White, accentSoft = Color(0xffefeaff),
+    steady = Color(0xff00a463), watch = Color(0xffc26400), drift = Color(0xffd81b57), onStatus = Color.White,
+    track = Color(0xffe6e6ee), sheet = Color.White, disabled = Color(0xffdcdce3),
+    feature = Color(0xff6c4dff), onFeature = Color.White,
 )
 
 internal val DarkPalette = FieldPalette(
     light = false,
     canvas = Color(0xff090909), surface = Color(0xff1b1b1d), surfaceHigh = Color(0xff242426), hairline = Color(0xff2e2e32),
-    ink = Color(0xfffaf9f5), muted = Color(0xffb9bab6), faint = Color(0xff7d7e84), darkInk = Color(0xff161619), accent = Color(0xffbeb5fc),
+    ink = Color(0xfffaf9f5), muted = Color(0xffb9bab6), faint = Color(0xff8b8c92), darkInk = Color(0xff161619), accent = Color(0xffbeb5fc),
     sleep = Color(0xffa6aeff), move = Color(0xff88dcba), phone = Color(0xffffcd90), heart = Color(0xff9edde3),
     good = Color(0xff88dcba), bad = Color(0xffffa2cd), dock = Color(0xff161617),
     hero = listOf(Color(0xff1d1a2b), Color(0xff1d1a2b)), onHero = Color(0xfffaf9f5),
+    panel = Color(0xff242424), onAccent = Color(0xff211d2a), accentSoft = Color(0xff2e2b3d),
+    steady = Color(0xff88dcba), watch = Color(0xffffcd90), drift = Color(0xffffa2cd), onStatus = Color(0xff161619),
+    track = Color(0xff3a3a3f), sheet = Color(0xff1c1c1f), disabled = Color(0xff3a3a3d),
+    feature = Color(0xffbeb5fc), onFeature = Color(0xff211d2a),
 )
 
 internal val LocalFieldPalette = staticCompositionLocalOf { DarkPalette }
 
-/** Which palette the app shows. Light is the default; "uiTheme" = "dark" keeps the original look. */
+/** Theme choice: "system" (default, follows the phone), "light" or "dark". Saved as the "uiTheme" pref. */
 internal object FieldAppearance {
-    /** Set by the app shell: true while a screen that has been moved to the light design is showing. */
-    var lightScreen by mutableStateOf(false)
-    fun prefersLight(c: android.content.Context) = c.prefs().getString("uiTheme", "light") != "dark"
+    val choices = listOf("system" to "System (follow phone)", "light" to "Light", "dark" to "Dark")
+    /** In memory so a change applies at once; null until first read from prefs. */
+    var mode by mutableStateOf<String?>(null)
+    fun saved(c: android.content.Context) = c.prefs().getString("uiTheme", "system").orEmpty().ifBlank { "system" }
+    fun set(c: android.content.Context, value: String) { c.prefs().edit().putString("uiTheme", value).apply(); mode = value }
+}
+
+/** True when the dark palette should show, for the saved choice and the phone's setting. */
+@Composable
+internal fun fieldIsDark(): Boolean {
+    val c = androidx.compose.ui.platform.LocalContext.current
+    return when (FieldAppearance.mode ?: FieldAppearance.saved(c)) {
+        "light" -> false
+        "dark" -> true
+        else -> androidx.compose.foundation.isSystemInDarkTheme()
+    }
 }
 
 internal object FieldColors {
@@ -73,6 +114,16 @@ internal object FieldColors {
     val Heart @Composable get() = p.heart
     val Good @Composable get() = p.good
     val Bad @Composable get() = p.bad
+    val Panel @Composable get() = p.panel
+    val OnAccent @Composable get() = p.onAccent
+    val AccentSoft @Composable get() = p.accentSoft
+    val Steady @Composable get() = p.steady
+    val Watch @Composable get() = p.watch
+    val Drift @Composable get() = p.drift
+    val OnStatus @Composable get() = p.onStatus
+    val Track @Composable get() = p.track
+    val Sheet @Composable get() = p.sheet
+    val Disabled @Composable get() = p.disabled
 }
 
 /** White card with a soft shadow in light mode; a bordered dark card in dark mode. */

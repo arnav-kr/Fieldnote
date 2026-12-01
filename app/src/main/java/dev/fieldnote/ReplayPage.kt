@@ -99,9 +99,10 @@ private fun replayData(rows:List<Event>,day:LocalDate):Pair<JSONArray,JSONArray>
         Column{FieldBack(back);Heading("Your day in a nutshell");EmptyNote("Your replay starts here","Recorded moments will appear together on one timeline.")}
         return
     }
-    val document=remember(data){
+    val light=LocalFieldPalette.current.light
+    val document=remember(data,light){
         fun asset(name:String)=c.assets.open("replay/$name").bufferedReader().use{it.readText()}
-        val css=asset("replay.css")+asset("controls.css")
+        val css=asset("replay.css")+asset("controls.css")+replayThemeCss(light)
         val json=android.util.Base64.encodeToString(("["+data.first+","+data.second+"]").toByteArray(),android.util.Base64.NO_WRAP)
         asset("replay.html").substringBefore("<link rel=")+
             "<style>$css</style><main></main><script>const [episodes,stepSamples]=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob('$json'),c=>c.charCodeAt(0))));window.dayCaption='${day.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM"))} · "+(if(demo)"Sample history" else "Your timeline")+"';</script><script>"+asset("replay.js")+"</script></html>"
@@ -123,7 +124,7 @@ private fun replayData(rows:List<Event>,day:LocalDate):Pair<JSONArray,JSONArray>
     val goBack by rememberUpdatedState(back)
     AndroidView(modifier=Modifier.fillMaxSize(),factory={context->
         WebView(context).apply {
-            setBackgroundColor(AndroidColor.rgb(9,9,9))
+            setBackgroundColor(if(light)AndroidColor.rgb(244,244,247) else AndroidColor.rgb(9,9,9))
             settings.javaScriptEnabled=true;settings.allowFileAccess=false;settings.allowContentAccess=false;settings.blockNetworkLoads=true
             webViewClient=object:WebViewClient(){
                 override fun onPageFinished(view:WebView,url:String){if(titles.isNotEmpty())view.evaluateJavascript("window.nameChapters?.("+titles+")",null)}
@@ -132,3 +133,27 @@ private fun replayData(rows:List<Event>,day:LocalDate):Pair<JSONArray,JSONArray>
         }
     },onRelease={it.stopLoading();it.destroy()},update={if(it.tag!==document){it.tag=document;it.loadDataWithBaseURL("https://fieldnote.invalid/",document,"text/html","utf-8",null)}else if(titles.isNotEmpty())it.evaluateJavascript("window.nameChapters?.("+titles+")",null)})
 }
+
+/**
+ * The replay is a web page with a dark stylesheet. In the light theme these rules are added after it, so the page
+ * matches the app: off-white canvas, white cards, dark text and the bold accent.
+ */
+internal fun replayThemeCss(light:Boolean):String = if(!light) "" else """
+html{color-scheme:light}body,main{background:#f4f4f7;color:#111114}
+header span,small,.ends,.replay-info p{color:#5d5d66}
+header a{background:#ffffff;color:#111114;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+.play{background:#6c4dff;color:#ffffff}
+.scene{background:#ffffff;box-shadow:0 4px 18px rgba(27,16,96,.08)}.scene text{fill:#111114}.scene .initial{fill:#efeaff}
+.scene .map-label text{fill:#5d5d66}.device-strip{background:#eeeef3}.scene .device-strip svg{color:#6c4dff}
+.device-strip .activity{color:#3a3a44}.scene-status{background:#ffffff;color:#111114}
+.vitals{background:#ffffff;box-shadow:0 4px 18px rgba(27,16,96,.08)}.vitals div+div{border-left-color:#e3e3ea}
+.heart{color:#eb1f62}
+.marks{background:linear-gradient(to right,#6c4dff var(--played),#dcdce3 var(--played))}.marks i{background:#ffffff}
+.rail input::-webkit-slider-thumb{border-color:#ffffff;background:#6c4dff}.rail input::-moz-range-thumb{background:#6c4dff}
+.chapters button{background:#ffffff;color:#111114;box-shadow:0 2px 10px rgba(0,0,0,.06)}
+.chapters [aria-pressed=true]{background:#6c4dff;color:#ffffff}.chapters [aria-pressed=true] small{color:#e9e4ff}
+:focus-visible{outline-color:#6c4dff}
+.bubble.mine{background:#6c4dff;color:#ffffff}.bubble.momo{background:#ffffff;color:#111114}.bubble small{color:#6c4dff}
+.composer{background:#ffffff}.composer button{background:#6c4dff;color:#ffffff}.composer .attach{color:#5d5d66}
+.prompts button{background:#ffffff;color:#111114}
+"""

@@ -118,6 +118,7 @@ internal fun DayReplay(rows: List<Event>, day: LocalDate, open: (Event) -> Unit,
                 Text(if (current.source == "heart" || current.source == "steps") current.describe() else momentLabel(current))
             }
         }
+        val anchorTick=FieldColors.Faint
         val sliderState=remember { SliderState(fraction) }
         SideEffect { sliderState.value=fraction }
         Slider(state = sliderState, onValueChange = { position = it },
@@ -127,7 +128,7 @@ internal fun DayReplay(rows: List<Event>, day: LocalDate, open: (Event) -> Unit,
                 drawRoundRect(rail,cornerRadius=radius)
                 drawRoundRect(colors.first(),size=Size(size.width*fraction,size.height),cornerRadius=radius)
                 anchors.forEach { a->val x=(a-window.start).toFloat()/span*size.width
-                    drawLine(Color.DarkGray,Offset(x,0f),Offset(x,size.height),1.dp.toPx())
+                    drawLine(anchorTick,Offset(x,0f),Offset(x,size.height),1.dp.toPx())
                 }
             }},
             modifier = Modifier.semantics { contentDescription = "Time in your day" })

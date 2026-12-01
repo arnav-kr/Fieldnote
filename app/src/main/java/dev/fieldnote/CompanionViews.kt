@@ -131,7 +131,7 @@ private val shortDate=DateTimeFormatter.ofPattern("MMM d")
         val discovery=remember(summary,reports){discoveryOfTheDay(summary,reports)}
         if(prefs.getBoolean("showMomoNote",true)){
             val finding=remember(rows,goal){weeklyFinding(rows,goal)}
-            Surface(onClick={open("Patterns")},shape=RoundedCornerShape(22.dp),color=Color(0xffbeb5fc),contentColor=Color(0xff211d2a)){
+            Surface(onClick={open("Patterns")},shape=RoundedCornerShape(22.dp),color=LocalFieldPalette.current.feature,contentColor=LocalFieldPalette.current.onFeature){
                 Column(Modifier.fillMaxWidth().padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                     Row(verticalAlignment=Alignment.CenterVertically){Momo(Modifier.size(36.dp),greet=true);Text("  Discovery of the day",fontWeight=FontWeight.SemiBold)}
                     Text(discovery?:finding?.title?:"I’ll look for connections as your history builds.",style=MaterialTheme.typography.titleLarge)
@@ -162,7 +162,7 @@ private val shortDate=DateTimeFormatter.ofPattern("MMM d")
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.Bottom){
             days.forEachIndexed { i,d -> Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { offset=i }.height(116.dp),verticalArrangement=Arrangement.Bottom,horizontalAlignment=Alignment.CenterHorizontally){
                 val height=(values[i]?:0)*62f/(values.filterNotNull().maxOrNull()?:1).coerceAtLeast(1)
-                Spacer(Modifier.width(16.dp).height(height.dp).background(if(offset==i)MaterialTheme.colorScheme.primary else Color.DarkGray,RoundedCornerShape(6.dp)))
+                Spacer(Modifier.width(16.dp).height(height.dp).background(if(offset==i)MaterialTheme.colorScheme.primary else FieldColors.Track,RoundedCornerShape(6.dp)))
                 Caption(d.dayOfWeek.name.take(2));Text(d.dayOfMonth.toString())
             }}
         }
@@ -253,12 +253,13 @@ private val shortDate=DateTimeFormatter.ofPattern("MMM d")
         when(section){
             "You"->{
                 Row(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(22.dp)).padding(12.dp),verticalAlignment=Alignment.CenterVertically){
-                    Box(Modifier.size(52.dp).background(Lilac,RoundedCornerShape(18.dp)),contentAlignment=Alignment.Center){Text(name.take(1).uppercase().ifEmpty{"Y"},color=Color.Black,fontSize=22.sp)}
+                    Box(Modifier.size(52.dp).background(Lilac,RoundedCornerShape(18.dp)),contentAlignment=Alignment.Center){Text(name.take(1).uppercase().ifEmpty{"Y"},color=FieldColors.OnAccent,fontSize=22.sp)}
                     SettingRow(name.ifBlank{"Your profile"},"Edit"){section="Your profile"}
                 }
                 Column(Modifier.background(Panel,RoundedCornerShape(22.dp))){
                     SettingRow("Your goal",goal){section="Your goal"};HorizontalDivider()
                     SettingRow("Saved ideas",ideas.size.toString()){section="Saved ideas"};HorizontalDivider()
+                    SettingRow("Theme",themeLabel()){section="Theme"};HorizontalDivider()
                     SettingRow("Settings",onClick=settings)
                 }
             }
@@ -279,6 +280,7 @@ private val shortDate=DateTimeFormatter.ofPattern("MMM d")
                 }
                 if(custom){FieldInput("Your goal",draft){draft=it};FieldAction("Save goal",{commit(draft.trim())},enabled=draft.isNotBlank())}
             }
+            "Theme"->ThemePicker()
             else->{
                 if(ideas.isEmpty())EmptyNote("A place for your ideas","Save a suggestion from Momo to find it here.")
                 ideas.forEach { idea->Text(idea);FieldTextAction({ideas=ideas-idea;prefs.edit().putStringSet("savedIdeas",ideas).apply()}){Text("Remove")}}
@@ -304,7 +306,7 @@ private val shortDate=DateTimeFormatter.ofPattern("MMM d")
                 days.forEachIndexed { i,d->
                     Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { index=i }.height(76.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Bottom){
                         val height=points[i]?.let { (it*40f/max).coerceAtLeast(2f) }?:1f
-                        Spacer(Modifier.width(16.dp).height(height.dp).background(if(i==index)MaterialTheme.colorScheme.primary else Color.Gray,RoundedCornerShape(5.dp)))
+                        Spacer(Modifier.width(16.dp).height(height.dp).background(if(i==index)MaterialTheme.colorScheme.primary else FieldColors.Faint,RoundedCornerShape(5.dp)))
                         Caption(d.dayOfWeek.name.take(2))
                     }
                 }

@@ -19,6 +19,7 @@ android {
         unitTests.isIncludeAndroidResources = true
         // Screenshots render only when asked: ./gradlew :app:testDebugUnitTest -PfieldnoteShots=<dir> --tests '*ScreenShots*'
         unitTests.all { test ->
+                    test.maxHeapSize = "3g"
             providers.gradleProperty("fieldnoteShots").orNull?.let { test.systemProperty("fieldnote.shots", it) }
         }
     }

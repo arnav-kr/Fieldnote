@@ -3,7 +3,7 @@ package dev.fieldnote
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
 import org.junit.Assume.assumeTrue
@@ -24,7 +24,7 @@ import org.robolectric.shadows.ShadowLooper
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w412dp-h915dp-xhdpi", application = android.app.Application::class)
 class ScreenShots {
-    @get:Rule val rule = createComposeRule()
+    @get:Rule val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
     private val out = System.getProperty("fieldnote.shots")?.let(::File)
     private val c get() = ApplicationProvider.getApplicationContext<android.content.Context>()
 
@@ -40,18 +40,62 @@ class ScreenShots {
     private fun shot(name: String) {
         settle(400)
         out!!.mkdirs()
-        File(out, "$name.png").outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
+        File(out, "$name.png").outputStream().use { rule.onAllNodes(isRoot()).onLast().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun start(sample: Boolean, welcomeDone: Boolean = true) {
+    private fun start(sample: Boolean, welcomeDone: Boolean = true, theme: String = "dark") {
         c.prefs().edit().clear().putBoolean("welcome", welcomeDone).putBoolean("sampleHistoryEnabled", sample)
-            .putString("goal", "Understand my tired days").putString("profileName", "Nasir").commit()
+            .putString("goal", "Understand my tired days").putString("profileName", "Nasir").putString("uiTheme", theme).commit()
+        FieldAppearance.mode = theme
         rule.mainClock.autoAdvance = false
         rule.setContent { FieldTheme { Fieldnote(0) {} } }
         settle(2500)
     }
 
     private fun tab(name: String) { rule.onNodeWithContentDescription(name).performClick(); settle(2500) }
+    private fun up() { rule.onRoot().performTouchInput { swipeUp(startY = bottom * .8f, endY = top + 80f) }; settle(1200) }
+    private fun back() { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() } }
+    private val missed = mutableListOf<String>()
+    private fun step(name: String, block: () -> Unit) { runCatching(block).onFailure { missed += "$name: ${it.message?.take(120)}" } }
+
+    private fun tour(t: String) {
+        start(sample = true, theme = t)
+        shot("$t-today")
+        step("today-lower") { up(); shot("$t-today-2"); up(); shot("$t-today-3") }
+        step("twin") { tab("Twin"); shot("$t-twin"); up(); shot("$t-twin-2") }
+        step("discover") { tab("Discover"); shot("$t-discover"); up(); shot("$t-discover-2") }
+        step("science") {
+            rule.onAllNodesWithContentDescription("The science behind this", substring = true).onFirst().performClick()
+            settle(1500); shot("$t-science"); back(); settle(1200)
+        }
+        step("momo") { tab("Momo"); shot("$t-momo") }
+        step("momo-chat") {
+            rule.onNodeWithContentDescription("Message Momo").performTextInput("How did I sleep this week?"); settle(300)
+            rule.onNodeWithContentDescription("Send message").performClick(); settle(5000); shot("$t-momo-chat")
+        }
+        step("you") { tab("You"); shot("$t-you") }
+        step("theme") { rule.onNodeWithText("Theme").performClick(); settle(); shot("$t-you-theme"); back(); settle() }
+        step("settings") { rule.onNodeWithText("Settings").performClick(); settle(); shot("$t-settings") }
+        step("settings-sharing") { rule.onNodeWithText("Data and sharing").performClick(); settle(); shot("$t-settings-sharing"); back(); settle() }
+        step("settings-momo") {
+            rule.onNodeWithText("How Momo answers").performClick(); settle(); shot("$t-settings-models")
+            rule.onAllNodesWithText("No AI (built-in insights)").onFirst().performClick(); settle(); shot("$t-dropdown")
+            rule.onAllNodesWithText("Groq", substring = true).onLast().performClick(); settle(); shot("$t-settings-cloud")
+            rule.onAllNodesWithText("Off").onFirst().performClick(); settle()
+            rule.onAllNodesWithText("Full permission").onLast().performClick(); settle(); shot("$t-consent")
+            rule.onNodeWithText("Not now").performClick(); settle()
+            rule.onAllNodesWithText("Groq", substring = true).onFirst().performClick(); settle()
+            rule.onAllNodesWithText("No AI (built-in insights)").onLast().performClick(); settle()
+            back(); settle()
+        }
+        step("settings-checkins") { rule.onNodeWithText("Check-ins").performClick(); settle(); shot("$t-settings-checkins"); back(); settle() }
+        step("settings-sources") { rule.onNodeWithText("Connected sources").performClick(); settle(); shot("$t-settings-sources"); back(); settle() }
+        File(out, "$t-missed.txt").writeText(missed.joinToString("\n"))
+    }
 
     @Test fun today() { start(sample = true); shot("today") }
+    @Test fun light() = tour("light")
+    @Test fun dark() = tour("dark")
+    @Test fun welcomeLight() { start(sample = false, welcomeDone = false, theme = "light"); shot("light-welcome") }
+    @Test fun welcomeDark() { start(sample = false, welcomeDone = false, theme = "dark"); shot("dark-welcome") }
 }
