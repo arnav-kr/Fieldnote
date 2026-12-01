@@ -662,6 +662,10 @@ def main() -> int:
             return cmd_check(argv)
         if cmd == "suggest":
             return cmd_suggest(argv)
+        if cmd in ("prefixes", "list"):
+            for name, purpose in PREFIXES.items():
+                print(f"{name:<11} {purpose}")
+            return 0
     except KeyboardInterrupt:
         return 1
     except Exception as exc:  # never block a commit because of a hook bug
