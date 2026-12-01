@@ -99,4 +99,18 @@ class DriftTest {
         assertTrue(text, text.startsWith("Drifting for"))
         assertTrue(text, "Sleep is" in text && "below your normal" in text)
     }
+
+    @Test
+    fun todayIsNotJudgedUntilItIsOver() {
+        val today = last.plusDays(1)
+        val elevenAm = dayWindow(today, zone).first + 7 * 60 * MIN
+        assertEquals(last, lastCompleteDay(elevenAm, zone))
+        assertEquals(last.minusDays(1), lastCompleteDay(dayWindow(today, zone).first - 1, zone)) // 3:59 am still belongs to yesterday
+        // A drift that is four days old stays a drift on the morning of day five.
+        val past = driftSampleEvents(last, zone, 21, 4)
+        val day = lastCompleteDay(elevenAm, zone)
+        val report = evaluateDrift(dailySignals(past, dayRange(day.minusDays(27), day), zone), "")
+        assertEquals(DriftState.DRIFTING, report.state)
+        assertTrue(Signal.SLEEP in report.moved.map { it.signal })
+    }
 }

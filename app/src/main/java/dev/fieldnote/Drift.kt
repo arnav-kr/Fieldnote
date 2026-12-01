@@ -47,6 +47,12 @@ fun dayWindow(day: LocalDate, zone: ZoneId): LongRange {
 fun dayOf(time: Long, zone: ZoneId): LocalDate =
     Instant.ofEpochMilli(time - DAY_STARTS_AT_HOUR * HOUR).atZone(zone).toLocalDate()
 
+/**
+ * The newest day that is over (4 am to 4 am). Today is still running: its steps are partial, its sitting stretch
+ * runs into hours that have not happened yet, and its night's sleep is not recorded, so it must not be judged.
+ */
+fun lastCompleteDay(now: Long, zone: ZoneId): LocalDate = dayOf(now, zone).minusDays(1)
+
 private fun overlap(aStart: Long, aEnd: Long, bStart: Long, bEnd: Long) = max(0L, min(aEnd, bEnd) - max(aStart, bStart))
 
 /** Merges overlapping intervals so sleep reported by two apps is not counted twice. */

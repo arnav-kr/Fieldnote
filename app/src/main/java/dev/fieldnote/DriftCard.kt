@@ -61,7 +61,7 @@ private fun demoMemory(today: LocalDate, zone: ZoneId): Event {
 internal fun rememberNormalSummary(rows: List<Event>, goal: String, demo: Boolean): NormalSummary? {
     val c = LocalContext.current
     val zone = ZoneId.systemDefault()
-    val today = if (demo) LocalDate.now().minusDays(1) else LocalDate.now()
+    val today = if (demo) LocalDate.now().minusDays(1) else lastCompleteDay(System.currentTimeMillis(), zone)
     val summary by produceState<NormalSummary?>(null, rows, goal, demo) {
         value = withContext(Dispatchers.Default) {
             val read = runCatching { withContext(Dispatchers.IO) { readGoal(c, goal) } }.getOrNull()
