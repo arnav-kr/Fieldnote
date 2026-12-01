@@ -131,7 +131,6 @@ object Health {
         val key = "health.steps.aggregate"
         val checkpoint = db.lastRead(key)
         val start = (if (checkpoint == null) now.toEpochMilli() - 30 * DAY else minOf(checkpoint.first, now.toEpochMilli() - LOOKBACK)) / BUCKET * BUCKET
-        db.writableDatabase.execSQL("DELETE FROM event WHERE source='steps' AND detail<>'' AND detail<>?", arrayOf<Any>(STEPS_ORIGIN))
         val executor = java.util.concurrent.Executor { r -> Thread(r, "Health steps").start() }
         fun chunk(from: Long) {
             if (from >= now.toEpochMilli()) {
@@ -145,7 +144,11 @@ object Health {
             mgr.aggregateGroupByDuration(request, java.time.Duration.ofMillis(BUCKET), executor,
                 object : OutcomeReceiver<List<AggregateRecordsGroupedByDurationResponse<Long>>, HealthConnectException> {
                     override fun onResult(groups: List<AggregateRecordsGroupedByDurationResponse<Long>>) {
+                        val sql = db.writableDatabase
+                        sql.beginTransaction()
                         try {
+                            // Replace per-app raw step rows only inside the window being re-aggregated, so older history is kept.
+                            sql.execSQL("DELETE FROM event WHERE source='steps' AND detail<>'' AND detail<>? AND start>=? AND start<?", arrayOf<Any>(STEPS_ORIGIN, from, to))
                             groups.forEach { g ->
                                 val count = g.get(StepsRecord.STEPS_COUNT_TOTAL) ?: 0L
                                 // Fixed bucket end (not g.endTime, which can be "now" for the current bucket) so each bucket is one row that
@@ -153,9 +156,12 @@ object Health {
                                 val start = g.startTime.toEpochMilli()
                                 if (count > 0) db.put(Event("steps", start, start + BUCKET - 1, "Steps", count.toDouble(), STEPS_ORIGIN))
                             }
+                            sql.setTransactionSuccessful()
                         } catch (e: Exception) {
                             c.prefs().edit().putString("healthError", e.localizedMessage).apply()
                             return complete(e.localizedMessage ?: "Step import failed")
+                        } finally {
+                            sql.endTransaction()
                         }
                         chunk(to)
                     }
