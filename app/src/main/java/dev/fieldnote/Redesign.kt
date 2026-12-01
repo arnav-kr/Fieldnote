@@ -447,25 +447,31 @@ internal fun WeekOverview(s: NormalSummary, open: (String) -> Unit) {
         WeekStat(sig, label, v, normalBefore(s.days, from, sig)?.mean)
     }
     if (stats.isEmpty()) return
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-            Heading("This week"); Spacer(Modifier.weight(1f)); Caption("vs your usual")
-        }
+    Column(verticalArrangement = Arrangement.spacedBy(FieldSpace.m)) {
+        SectionHeader("This week", "vs your usual")
         stats.chunked(2).forEach { pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(FieldSpace.m)) {
                 pair.forEach { st ->
                     val target = when (st.signal) { Signal.SLEEP -> "Sleep"; Signal.STEPS -> "Steps"; else -> null }
+                    val tint = colorFor(st.signal)
+                    val week = (from..last).map { s.days[it].values[st.signal] }
                     val body: @Composable () -> Unit = {
-                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Caption(st.label)
-                            Text(showSignal(st.signal, st.value).let { if (st.signal == Signal.PHONE) spanText(st.value) else it }, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = colorFor(st.signal))
+                        Column(Modifier.fillMaxWidth().padding(FieldSpace.l), verticalArrangement = Arrangement.spacedBy(FieldSpace.s)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(8.dp).background(tint, CircleShape))
+                                Spacer(Modifier.width(FieldSpace.s))
+                                Text(st.label, style = FieldType.meta(), color = FieldColors.Muted, maxLines = 1)
+                            }
+                            Text(showSignal(st.signal, st.value).let { if (st.signal == Signal.PHONE) spanText(st.value) else it },
+                                style = FieldType.number(), color = FieldColors.Ink, maxLines = 1)
+                            MiniBars(week, tint, Modifier.fillMaxWidth().height(26.dp))
                             val (text, tone) = changeText(st)
-                            Text(text, Modifier.background(tone.copy(alpha = .16f), RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp), color = tone, style = MaterialTheme.typography.labelMedium)
+                            FieldPill(text, tone)
                         }
                     }
-                    val m = Modifier.weight(1f)
-                    if (target != null) Surface(onClick = { open(target) }, modifier = m, shape = RoundedCornerShape(20.dp), color = Panel) { body() }
-                    else Surface(modifier = m, shape = RoundedCornerShape(20.dp), color = Panel) { body() }
+                    val m = Modifier.weight(1f).fillMaxHeight().border(1.dp, FieldColors.Hairline, FieldShapes.Tile)
+                    if (target != null) Surface(onClick = { open(target) }, modifier = m.semantics { contentDescription = "${st.label}: ${changeText(st).first}. Open details" }, shape = FieldShapes.Tile, color = FieldColors.Surface) { body() }
+                    else Surface(modifier = m, shape = FieldShapes.Tile, color = FieldColors.Surface) { body() }
                 }
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
@@ -524,11 +530,11 @@ internal fun ReplayHero(rows: List<Event>, shownDay: java.time.LocalDate, open: 
         modifier = Modifier.border(1.dp, Lilac.copy(alpha = .35f), RoundedCornerShape(26.dp)).semantics { contentDescription = "Replay your day" }) {
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("REPLAY", color = Lilac, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Text("REPLAY", color = FieldColors.Lilac, style = FieldType.overline())
                 Spacer(Modifier.weight(1f)); Caption(shownDay.format(java.time.format.DateTimeFormatter.ofPattern("EEE, d MMM")))
             }
-            Text("Watch your day back", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            Text("Places, phone, steps and heart rate together, minute by minute.", color = Muted)
+            Text("Watch your day back", style = FieldType.cardTitle().copy(fontSize = 24.sp, lineHeight = 30.sp), color = FieldColors.Ink)
+            Text("Places, phone, steps and heart rate together, minute by minute.", style = FieldType.body(), color = FieldColors.Muted)
             val span = (w.last - w.first).toFloat()
             Canvas(Modifier.fillMaxWidth().height(70.dp)) {
                 val track = size.height * .62f
@@ -559,11 +565,11 @@ internal fun ReplayHero(rows: List<Event>, shownDay: java.time.LocalDate, open: 
                     Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(8.dp).background(c, CircleShape)); Text(" $n", style = MaterialTheme.typography.labelMedium, color = Muted) }
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("▶  Play your day", Modifier.background(Lilac, RoundedCornerShape(50)).padding(horizontal = 18.dp, vertical = 10.dp), color = Color(0xff211d2a), fontWeight = FontWeight.Bold)
-                Spacer(Modifier.width(12.dp))
-                Caption(listOfNotNull(if (apps > 0) "$apps app sessions" else null, if (places > 0) "$places places" else null, if (hearts.isNotEmpty()) "${hearts.size} heart readings" else null).joinToString(" · "))
+            Row(horizontalArrangement = Arrangement.spacedBy(FieldSpace.s)) {
+                listOfNotNull(if (apps > 0) "$apps app sessions" to PhoneColor else null, if (places > 0) "$places places" to MoveColor else null,
+                    if (hearts.isNotEmpty()) "${hearts.size} heart readings" to HeartColor else null).forEach { (t, col) -> FieldPill(t, col) }
             }
+            FieldPrimaryButton("Play your day", open, Modifier.fillMaxWidth(), play = true)
         }
     }
 }

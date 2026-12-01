@@ -104,11 +104,24 @@ private val shortDate=DateTimeFormatter.ofPattern("MMM d")
     val context=androidx.compose.ui.platform.LocalContext.current
     val sync by JournalRefresh.state.collectAsState()
     androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing=sync.running && !demo,onRefresh={if(!demo)JournalRefresh.request(context)}){
-    Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(16.dp)) {
-        Text(if(name.isBlank())"Today" else "Hi, $name",style=MaterialTheme.typography.displaySmall)
-        if(!demo){FieldTextAction({JournalRefresh.request(context)},enabled=!sync.running){Text(if(sync.running)"Syncing…" else "Sync now")};if(sync.message.isNotBlank())Caption(sync.message)}
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(top=FieldSpace.xs),verticalArrangement=Arrangement.spacedBy(FieldSpace.xl)) {
         val goal=prefs.getString("goal","").orEmpty()
         val summary=rememberNormalSummary(rows,goal,demo)
+        Column(verticalArrangement=Arrangement.spacedBy(FieldSpace.xs)){
+            Text(day.plusWeeks(week.toLong()).format(DateTimeFormatter.ofPattern("EEEE, d MMMM")).uppercase(),style=FieldType.overline(),color=FieldColors.Faint)
+            Text(if(name.isBlank())"Today" else "Hi, $name",style=FieldType.display(),color=FieldColors.Ink)
+            Text(when(summary?.report?.state){
+                DriftState.STEADY->"Your week looks like your usual."
+                DriftState.WATCH->"A couple of things moved a little this week."
+                DriftState.DRIFTING->"Some of your days have drifted from your usual."
+                DriftState.LEARNING->"Fieldnote is still learning your usual."
+                null->"Looking through your days…"
+            },style=FieldType.body(),color=FieldColors.Muted)
+        }
+        if(!demo)Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(FieldSpace.s)){
+            FilterChip(selected=false,onClick={JournalRefresh.request(context)},enabled=!sync.running,label={Text(if(sync.running)"Syncing…" else "Sync now",style=FieldType.meta())},shape=FieldShapes.Pill,modifier=Modifier.heightIn(min=48.dp))
+            if(sync.message.isNotBlank())Text(sync.message,style=FieldType.meta(),color=FieldColors.Faint)
+        }
         if(summary!=null) WeekOverview(summary,open)
         ReplayHero(rows,replayDay(rows,demo)){open("Replay")}
         if(summary!=null) StatusCard(summary){open("Twin")}
