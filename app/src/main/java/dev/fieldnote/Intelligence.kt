@@ -280,7 +280,7 @@ fun answer(
         request.put(msg("user", "$data\n\nQuestion from the person: $q"))
         try {
             // Time-limited: a slow on-phone model falls back to the built-in summary instead of "Thinking" forever.
-            val spoken = boundedModelReply(c, request, 60_000, onText = onText)?.let(::conversationalText)?.let(::cleanReply)?.takeIf { it.isNotBlank() }
+            val spoken = boundedModelReply(c, request, 60_000, onText = guardedStream(onText))?.let(::conversationalText)?.let(::cleanReply)?.takeIf { it.isNotBlank() }
             if (spoken != null) return Insight(spoken, ids, tagged(result, aiName).put("sent", SentLog.latest())) else offline = true
         } catch (e: InterruptedException) { throw e } catch (_: Exception) { offline = true }
     }
