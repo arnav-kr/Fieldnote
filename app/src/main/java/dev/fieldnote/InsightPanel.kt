@@ -14,6 +14,8 @@ import org.json.JSONObject
 
 @Composable
 fun InsightPanel(result: JSONObject, open: (Long) -> Unit) {
+    // Guardrail and small-talk replies have no investigation to show.
+    if (!result.has("evidence") || !result.has("operation")) return
     val evidence = result.getJSONArray("evidence")
     val op = result.getString("operation")
     var expanded by remember(result.toString()) { mutableStateOf(false) }

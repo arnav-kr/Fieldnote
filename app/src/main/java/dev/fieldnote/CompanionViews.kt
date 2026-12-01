@@ -134,7 +134,7 @@ private val shortDate=DateTimeFormatter.ofPattern("MMM d")
                 Caption((if(demo&&rows.isNotEmpty())date(rows.maxOf{it.end}) else LocalDate.now()).format(shortDate)+" · Replay");Heading("Your day in a nutshell");Text("Places, phone activity and heart rate",color=Muted)
             }
         }
-        YourNormalCard(rows,goal,demo){open("Replay")}
+        NormalInsight(rows,goal,demo){open("Patterns")}
         if(prefs.getBoolean("showMomoNote",true)){
             val finding=remember(rows,goal){weeklyFinding(rows,goal)}
             Surface(onClick={open("Patterns")},shape=RoundedCornerShape(22.dp),color=Color(0xffbeb5fc),contentColor=Color(0xff211d2a)){
@@ -203,7 +203,7 @@ private val shortDate=DateTimeFormatter.ofPattern("MMM d")
     }
 }
 
-@Composable internal fun PatternPage(rows:List<Event>,prefs:SharedPreferences,reportNested:(Boolean)->Unit,open:(Long)->Unit){
+@Composable internal fun PatternPage(rows:List<Event>,prefs:SharedPreferences,demo:Boolean,reportNested:(Boolean)->Unit,replay:()->Unit,open:(Long)->Unit){
     var goal by remember { mutableStateOf(prefs.getString("goal","").orEmpty()) }
     val finding=remember(rows,goal){weeklyFinding(rows,goal)}
     var detail by rememberSaveable(goal){mutableStateOf(false)}
@@ -242,6 +242,7 @@ private val shortDate=DateTimeFormatter.ofPattern("MMM d")
     val reports=remember(rows){matchedResponses(rows.sortedBy { it.start },"")}
     Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(16.dp)){
         Text("Patterns",style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Bold);FieldChoice("Your goal",goal,listOf("Make more room for focus","Understand my tired days","Find time to move"),{goal=it;prefs.edit().putString("goal",it).apply()})
+        YourNormalCard(rows,goal,demo,replay)
         if(finding!=null){
             Surface(onClick={detail=true},shape=RoundedCornerShape(22.dp),color=Panel){
                 Column(Modifier.fillMaxWidth().padding(20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){

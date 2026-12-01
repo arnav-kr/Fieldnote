@@ -56,12 +56,11 @@ private fun demoMemory(today: LocalDate, zone: ZoneId): Event {
     return contextEvent(w.first, w.last, LifeTag.EXAMS_OR_WORK, "mid-sem exams, studying till 2", listOf(Signal.SLEEP, Signal.LATE_PHONE))
 }
 
-/** Home card: Learning / Steady / Watch this / Drifting, what moved, what the numbers suggest, and Momo's question. */
+/** Works out "Your normal" off the UI thread. Sample mode uses the stage data. */
 @Composable
-internal fun YourNormalCard(rows: List<Event>, goal: String, demo: Boolean, rewind: () -> Unit) {
+internal fun rememberNormalSummary(rows: List<Event>, goal: String, demo: Boolean): NormalSummary? {
     val c = LocalContext.current
     val zone = ZoneId.systemDefault()
-    val scope = rememberCoroutineScope()
     val today = if (demo) LocalDate.now().minusDays(1) else LocalDate.now()
     val summary by produceState<NormalSummary?>(null, rows, goal, demo) {
         value = withContext(Dispatchers.Default) {
@@ -69,10 +68,45 @@ internal fun YourNormalCard(rows: List<Event>, goal: String, demo: Boolean, rewi
             if (demo) {
                 val long = dailySignals(longSampleEvents(today, zone), dayRange(today.minusDays(TREND_PAST_TO - 1L), today), zone)
                 normalSummary(driftSampleEvents(today, zone), goal, today, zone, read).copy(trends = longTrends(long))
-            } else normalSummary(rows, goal, today, zone, read) // the home screen loads 30 days: too short for the long check
+            } else normalSummary(rows, goal, today, zone, read) // the app loads 30 days: too short for the long check
         }
     }
-    val s = summary ?: return
+    return summary
+}
+
+/** Home: one short insight line. The full card lives on the Patterns tab. */
+@Composable
+internal fun NormalInsight(rows: List<Event>, goal: String, demo: Boolean, open: () -> Unit) {
+    val s = rememberNormalSummary(rows, goal, demo) ?: return
+    val r = s.report
+    val (accent, label, line) =
+        when (r.state) {
+            DriftState.LEARNING -> Triple(Muted, "Learning your normal", "${s.daysWithData} of $MIN_BASELINE_DAYS days so far.")
+            DriftState.STEADY -> Triple(Steady, "Steady", "Your recent days look like your usual.")
+            DriftState.WATCH -> Triple(Watch, "Watch this", r.moved.take(2).joinToString(" and ") { it.signal.label.lowercase() }.replaceFirstChar { it.uppercase() } + " moved a little.")
+            DriftState.DRIFTING -> Triple(Drifting, "Drifting · ${r.daysInARow} days", r.moved.take(2).joinToString(" and ") { it.signal.label.lowercase() }.replaceFirstChar { it.uppercase() } + " moved away from your usual.")
+        }
+    Surface(onClick = open, shape = RoundedCornerShape(22.dp), color = Panel, modifier = Modifier.semantics { contentDescription = "Your normal: $label. Open Patterns" }) {
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Heading("Your normal")
+                Text(label, Modifier.background(accent, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp),
+                    color = Color(0xff161619), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            }
+            Text(line, color = Muted)
+            Text("See why  →", color = Lilac)
+        }
+    }
+}
+
+/** Patterns tab: Learning / Steady / Watch this / Drifting, what moved, what the numbers suggest, and Momo's question. */
+@Composable
+internal fun YourNormalCard(rows: List<Event>, goal: String, demo: Boolean, rewind: () -> Unit) {
+    val c = LocalContext.current
+    val zone = ZoneId.systemDefault()
+    val scope = rememberCoroutineScope()
+    val today = if (demo) LocalDate.now().minusDays(1) else LocalDate.now()
+    val s = rememberNormalSummary(rows, goal, demo) ?: return
     val report = s.report
     val (accent, label) =
         when (report.state) {
