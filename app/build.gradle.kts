@@ -15,6 +15,13 @@ android {
     }
     if (providers.gradleProperty("isolatedUiReview").isPresent) buildTypes.getByName("debug").applicationIdSuffix = ".uireview"
     buildFeatures { compose = true }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        // Screenshots render only when asked: ./gradlew :app:testDebugUnitTest -PfieldnoteShots=<dir> --tests '*ScreenShots*'
+        unitTests.all { test ->
+            providers.gradleProperty("fieldnoteShots").orNull?.let { test.systemProperty("fieldnote.shots", it) }
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -30,6 +37,9 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+    testImplementation("org.robolectric:robolectric:4.18.1")
+    testImplementation("androidx.compose.ui:ui-test-junit4:1.12.0")
+    debugImplementation("androidx.compose.ui:ui-test-manifest:1.12.0")
     implementation("androidx.activity:activity-compose:1.12.4")
     implementation("androidx.compose.material3:material3:1.5.0")
 }
