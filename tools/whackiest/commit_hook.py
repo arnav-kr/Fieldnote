@@ -273,7 +273,8 @@ VERBS = {
 def _subject_name(path: str) -> str:
     p = PurePosixPath(path)
     if p.name.lower() in BUILD_NAMES or p.stem.lower() in DOC_NAMES:
-        return p.name
+        # README.md alone says little in a repo with several of them; name its folder
+        return f"{p.parent.name}/{p.name}" if p.parent.name else p.name
     return p.stem if p.suffix else p.name
 
 
