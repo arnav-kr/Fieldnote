@@ -67,16 +67,18 @@ import kotlin.math.roundToInt
     }
 }
 @Composable internal fun FieldDock(tab:String, open:(String)->Unit) {
-    val routes=listOf("Now","Patterns","Chat","You")
-    val names=listOf("Home","Patterns","Ask","You")
+    // Route keys stay the same so every open(...) call keeps working; only the labels changed.
+    val routes=listOf("Now","Twin","Patterns","Chat","You")
+    val names=listOf("Today","Twin","Discover","Momo","You")
     val icons=listOf(R.drawable.nav_home to R.drawable.nav_home_fill,R.drawable.nav_patterns to R.drawable.nav_patterns_fill,
-        R.drawable.nav_ask to R.drawable.nav_ask_fill,R.drawable.nav_you to R.drawable.nav_you_fill)
+        R.drawable.nav_discover to R.drawable.nav_discover_fill,R.drawable.nav_ask to R.drawable.nav_ask_fill,R.drawable.nav_you to R.drawable.nav_you_fill)
     Surface(color=Color(0xff161617)) {
         Column { HorizontalDivider(); Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical=4.dp)) {
             routes.forEachIndexed { i,key ->
                 val active=key==tab || key=="Now" && tab !in routes
-                IconButton({open(key)},Modifier.weight(1f).height(48.dp)) {
-                    Icon(painterResource(if(active) icons[i].second else icons[i].first),names[i],Modifier.size(24.dp),tint=if(active)Color.White else Color.LightGray)
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable{open(key)}.padding(vertical=6.dp).semantics{contentDescription=names[i]},horizontalAlignment=Alignment.CenterHorizontally) {
+                    Icon(painterResource(if(active) icons[i].second else icons[i].first),null,Modifier.size(22.dp),tint=if(active)Color.White else Color.Gray)
+                    Text(names[i],fontSize=11.sp,color=if(active)Color.White else Color.Gray,fontWeight=if(active)FontWeight.SemiBold else FontWeight.Normal)
                 }
             }
         }}
@@ -103,49 +105,39 @@ private val shortDate=DateTimeFormatter.ofPattern("MMM d")
     val sync by JournalRefresh.state.collectAsState()
     androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing=sync.running && !demo,onRefresh={if(!demo)JournalRefresh.request(context)}){
     Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(16.dp)) {
-        Text(if(name.isBlank())"Overview" else "Hi, $name",style=MaterialTheme.typography.displaySmall)
+        Text(if(name.isBlank())"Today" else "Hi, $name",style=MaterialTheme.typography.displaySmall)
         if(!demo){FieldTextAction({JournalRefresh.request(context)},enabled=!sync.running){Text(if(sync.running)"Syncing…" else "Sync now")};if(sync.message.isNotBlank())Caption(sync.message)}
-        var goal by remember { mutableStateOf(prefs.getString("goal","Choose your goal").orEmpty()) }
-        FieldChoice("Your goal",goal,listOf("Make more room for focus","Understand my tired days","Find time to move"),{goal=it;prefs.edit().putString("goal",it).apply()})
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
-            Heading("Your week")
-            Row(verticalAlignment=Alignment.CenterVertically){
-                val labels=(0..3).map { day.plusWeeks((week-it).toLong()).format(shortDate) };FieldChoice("",labels[week],labels,{changeWeek(labels.indexOf(it))},Modifier.width(142.dp))
-            }
-        }
-        Row(Modifier.height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-            for(metric in metricNames){
-                val recorded=metricRows(metric,rows).filter { date(it.end) in day.minusDays(6)..day }
-                Surface(onClick={open(metric)},modifier=Modifier.weight(1f).fillMaxHeight().semantics {contentDescription="Open $metric details"},shape=RoundedCornerShape(17.dp),color=MaterialTheme.colorScheme.surfaceContainer){
-                    Column(Modifier.padding(horizontal=10.dp,vertical=14.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                        Caption(metric)
-                        val daily=metric=="Sleep"
-                        Text(if(recorded.isEmpty())"—" else formatted(metric,total(metric,recorded)/if(daily)recorded.distinctBy{date(it.end)}.size else 1),
-                            style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold,color=when(metric){"Sleep"->Color(0xffb4d2f2);"Steps"->Color(0xffa5d8be);else->Lilac})
-                        Caption(if(daily)"${recorded.distinctBy{date(it.end)}.size} recorded nights" else "this week")
-                    }
+        val goal=prefs.getString("goal","").orEmpty()
+        val summary=rememberNormalSummary(rows,goal,demo)
+        if(summary!=null){
+            StatusCard(summary){open("Twin")}
+            if(summary.days.any{it.values.isNotEmpty()}){
+                Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+                    SignalRow(summary,Signal.SLEEP,"Sleep"){open("Sleep")}
+                    SignalRow(summary,Signal.STEPS,"Steps"){open("Steps")}
+                    SignalRow(summary,Signal.RESTING_HR,"Resting heart rate",null)
                 }
             }
         }
-        HistoryCard(rows,day)
         if(rows.isEmpty()) Tile("Connect a source","Your timeline starts with the first record.",settings)
-        Surface(onClick={open("Replay")},shape=RoundedCornerShape(22.dp),color=Panel){
-            Column(Modifier.fillMaxWidth().padding(18.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                Caption((if(demo&&rows.isNotEmpty())date(rows.maxOf{it.end}) else LocalDate.now()).format(shortDate)+" · Replay");Heading("Your day in a nutshell");Text("Places, phone activity and heart rate",color=Muted)
-            }
-        }
-        NormalInsight(rows,goal,demo){open("Patterns")}
+        val reports=remember(rows,demo){matchedResponses((if(demo) appHeartSampleEvents(LocalDate.now().minusDays(1),java.time.ZoneId.systemDefault()) else rows).sortedBy { it.start },"")}
+        val discovery=remember(summary,reports){discoveryOfTheDay(summary,reports)}
         if(prefs.getBoolean("showMomoNote",true)){
             val finding=remember(rows,goal){weeklyFinding(rows,goal)}
             Surface(onClick={open("Patterns")},shape=RoundedCornerShape(22.dp),color=Color(0xffbeb5fc),contentColor=Color(0xff211d2a)){
                 Column(Modifier.fillMaxWidth().padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                    Row(verticalAlignment=Alignment.CenterVertically){Momo(Modifier.size(36.dp),greet=true);Text("A note from Momo",fontWeight=FontWeight.SemiBold)}
-                    Text(finding?.title?:rows.lastOrNull { it.source=="decision" }?.detail?:"I’ll look for connections as your history builds.",style=MaterialTheme.typography.titleLarge)
+                    Row(verticalAlignment=Alignment.CenterVertically){Momo(Modifier.size(36.dp),greet=true);Text("  Discovery of the day",fontWeight=FontWeight.SemiBold)}
+                    Text(discovery?:finding?.title?:"I’ll look for connections as your history builds.",style=MaterialTheme.typography.titleLarge)
                     Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                        Text("Explore patterns  →")
+                        Text("See all discoveries  →")
                         Text("Ask Momo",Modifier.clip(RoundedCornerShape(12.dp)).clickable{open("Chat")}.padding(horizontal=8.dp),fontWeight=FontWeight.Bold)
                     }
                 }
+            }
+        }
+        Surface(onClick={open("Replay")},shape=RoundedCornerShape(22.dp),color=Panel){
+            Column(Modifier.fillMaxWidth().padding(18.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                Caption((if(demo&&rows.isNotEmpty())date(rows.maxOf{it.end}) else LocalDate.now()).format(shortDate)+" · Replay");Heading("Rewind your day");Text("Places, phone activity and heart rate, minute by minute",color=Muted)
             }
         }
         Tile("Recent moments","Explore your recorded timeline"){open("Timeline")}
@@ -239,27 +231,26 @@ private val shortDate=DateTimeFormatter.ofPattern("MMM d")
             },selected=saved)
         };return
     }
-    val reports=remember(rows){matchedResponses(rows.sortedBy { it.start },"")}
-    Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(16.dp)){
-        Text("Patterns",style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Bold);FieldChoice("Your goal",goal,listOf("Make more room for focus","Understand my tired days","Find time to move"),{goal=it;prefs.edit().putString("goal",it).apply()})
-        YourNormalCard(rows,goal,demo,replay)
+    val reports=remember(rows,demo){matchedResponses((if(demo) appHeartSampleEvents(LocalDate.now().minusDays(1),java.time.ZoneId.systemDefault()) else rows).sortedBy { it.start },"")}
+    val summary=rememberNormalSummary(rows,goal,demo)
+    Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+        Text("Discover",style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Bold)
+        Text("Things that are true about you, found in your own days.",color=Muted)
+        FieldChoice("Your goal",goal,listOf("Make more room for focus","Understand my tired days","Find time to move"),{goal=it;prefs.edit().putString("goal",it).apply()})
+        if(summary!=null) GoalTipCard(summary)
         if(finding!=null){
             Surface(onClick={detail=true},shape=RoundedCornerShape(22.dp),color=Panel){
                 Column(Modifier.fillMaxWidth().padding(20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                    Text("${finding.weeks.size} weeks",color=Lilac,style=MaterialTheme.typography.labelLarge)
-                    Heading(finding.title);Caption(if(finding.unit=="steps")"Phone activity + step records" else if(goal.contains("tired",true))"Phone activity + sleep records" else "Movement + phone activity")
-                    Text("See why ↗",color=Lilac)
+                    Text("Seen in ${finding.weeks.size} weeks",color=Lilac,style=MaterialTheme.typography.labelLarge)
+                    Text(finding.title,fontSize=20.sp,fontWeight=FontWeight.Bold);Caption(if(finding.unit=="steps")"Phone activity + step records" else if(goal.contains("tired",true))"Phone activity + sleep records" else "Movement + phone activity")
+                    Text("See the evidence  →",color=Lilac)
                 }
             }
         }
-        if(reports.length()==0 && finding==null)EmptyNote("Patterns take time","As your history grows, I’ll look for connections that show up across weeks.")
-        for(i in 0 until reports.length()){val r=reports.getJSONObject(i)
-            var expanded by rememberSaveable(r.getString("app")){mutableStateOf(false)}
-            Tile(r.getString("app"),"Phone activity and heart rate · ${r.getInt("days")} matched days"){expanded=!expanded}
-            if(expanded){Caption(r.getString("coverage"));Text("Average difference: %.1f bpm".format(r.getDouble("mean_difference_bpm")))
-                val ids=r.getJSONArray("evidence_ids");if(ids.length()>0)FieldTextAction({open(ids.getLong(0))}){Text("See the record")}
-            }
-        }
+        if(summary!=null) BedtimeCard(summary)
+        HeartAppsCard(reports)
+        if(reports.length()==0 && finding==null && summary?.contrast?.differences.isNullOrEmpty())EmptyNote("Discoveries take time","As your history grows, I’ll look for things that are true about you across days and weeks.")
+        Spacer(Modifier.height(12.dp))
     }
 }
 

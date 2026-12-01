@@ -382,6 +382,7 @@ fun Fieldnote(notification: Int, startBridge: () -> Unit) {
                             },
                         )
                     tab == "Now" -> OverviewPage(rows, p, demo, selectedWeek, { selectedWeek=it }, { tab = it }, { settings = true })
+                    tab == "Twin" -> TwinPage(rows, p, demo) { tab = "Replay" }
                     tab == "Patterns" -> PatternPage(rows, p, demo, {nestedPage=it}, { tab = "Replay" }) { selected = it }
                     tab == "You" -> ProfilePage(p,{nestedPage=it}) { settings = true }
                     tab == "Replay" -> ReplayPage(rows,if(demo && rows.isNotEmpty())date(rows.maxOf{it.end}) else LocalDate.now(),demo){tab="Now"}

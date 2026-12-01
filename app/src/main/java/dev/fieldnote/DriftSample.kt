@@ -61,3 +61,27 @@ fun driftSampleEvents(lastDay: LocalDate, zone: ZoneId, normalDays: Int = 21, dr
     }
     return out.mapIndexed { i, e -> e.copy(id = -10_000L - i, seen = e.end) }.sortedBy { it.start }
 }
+
+/**
+ * Stage data for "Heart rate during apps": 21 afternoons, two seated sessions each (4 pm and 5 pm), with a heart
+ * reading 5 minutes before and every 5 minutes during. Planted: BGMI about +12 bpm, Instagram +4, WhatsApp +2,
+ * Spotify +0 over the reading before. Kept apart from driftSampleEvents so the drift numbers don't change.
+ */
+fun appHeartSampleEvents(lastDay: LocalDate, zone: ZoneId, days: Int = 21, seed: Long = 5): List<Event> {
+    val rnd = Random(seed)
+    val apps = listOf("BGMI" to 12.0, "Instagram" to 4.0, "Spotify" to 0.0, "WhatsApp" to 2.0)
+    val out = mutableListOf<Event>()
+    for (i in 0 until days) {
+        val w = dayWindow(lastDay.minusDays((days - 1 - i).toLong()), zone)
+        listOf(16.0 to apps[i % 4], 17.0 to apps[(i + 2) % 4]).forEach { (hour, app) ->
+            val start = w.first + ((hour - DAY_STARTS_AT_HOUR) * 60 * MIN).toLong()
+            val minutes = 30 + rnd.nextInt(15)
+            val base = 72.0 + (rnd.nextDouble() * 2 - 1) * 2
+            out += Event("heart", start - 5 * MIN, start - 5 * MIN, "Heart rate", base, "sample")
+            out += Event("app", start, start + minutes * MIN, app.first)
+            var t = start + 5 * MIN
+            while (t <= start + minutes * MIN) { out += Event("heart", t, t, "Heart rate", base + app.second + (rnd.nextDouble() * 2 - 1) * 1.5, "sample"); t += 5 * MIN }
+        }
+    }
+    return out.mapIndexed { i, e -> e.copy(id = -50_000L - i, seen = e.end) }.sortedBy { it.start }
+}

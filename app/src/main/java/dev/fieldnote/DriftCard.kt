@@ -28,6 +28,8 @@ internal data class NormalSummary(
     val trends: List<LongTrend>? = null,
     /** Signals with some data but not enough days for a normal yet, with how many days they have. */
     val learning: List<Pair<Signal, Int>> = emptyList(),
+    /** The 28 days behind this summary, oldest first, for charts. */
+    val days: List<DaySignals> = emptyList(),
 ) {
     val checked get() = report.signals.map { it.signal }
 }
@@ -38,7 +40,7 @@ internal fun normalSummary(events: List<Event>, goal: String, today: LocalDate, 
     val report = evaluateDrift(days, goal, watch)
     val ready = report.signals.map { it.signal }.toSet()
     val learning = Signal.entries.filter { it !in ready }.map { sig -> sig to days.count { it.values[sig] != null } }.filter { it.second > 0 }
-    return NormalSummary(report, goalContrast(days, goal, outcome = outcome), days.count { it.values.isNotEmpty() }, learning = learning)
+    return NormalSummary(report, goalContrast(days, goal, outcome = outcome), days.count { it.values.isNotEmpty() }, learning = learning, days = days)
 }
 
 private val Steady = Color(0xff88dcba)
@@ -68,24 +70,33 @@ private fun demoMemory(today: LocalDate, zone: ZoneId): Event {
     return contextEvent(w.first, w.last, LifeTag.EXAMS_OR_WORK, "mid-sem exams, studying till 2", listOf(Signal.SLEEP, Signal.LATE_PHONE))
 }
 
+/** One summary shared by Today, Twin and Discover, so switching tabs doesn't redo the maths. */
+private object SummaryCache {
+    private var key: Any? = null
+    private var value: NormalSummary? = null
+    @Synchronized fun get(k: Any): NormalSummary? = if (k == key) value else null
+    @Synchronized fun put(k: Any, v: NormalSummary) { key = k; value = v }
+}
+
 /** Works out "Your normal" off the UI thread. Sample mode uses the stage data. */
 @Composable
 internal fun rememberNormalSummary(rows: List<Event>, goal: String, demo: Boolean): NormalSummary? {
     val c = LocalContext.current
     val zone = ZoneId.systemDefault()
     val today = if (demo) LocalDate.now().minusDays(1) else lastCompleteDay(System.currentTimeMillis(), zone)
-    val summary by produceState<NormalSummary?>(null, rows, goal, demo) {
+    val key = Triple(System.identityHashCode(rows), goal, demo)
+    val summary by produceState(SummaryCache.get(key), rows, goal, demo) {
         fun build(read: Pair<Signal, Set<Signal>>?) =
             if (demo) {
                 val long = dailySignals(longSampleEvents(today, zone), dayRange(today.minusDays(TREND_PAST_TO - 1L), today), zone)
                 normalSummary(driftSampleEvents(today, zone), goal, today, zone, read).copy(trends = longTrends(long))
             } else normalSummary(rows, goal, today, zone, read) // the app loads 30 days: too short for the long check
         // Show the card straight away with the word-based goal reading; never wait on the AI for it.
-        value = withContext(Dispatchers.Default) { build(null) }
+        value = SummaryCache.get(key) ?: withContext(Dispatchers.Default) { build(null) }.also { SummaryCache.put(key, it) }
         // Then let the AI read the goal in the background (asked once per goal) and refresh if it changes anything.
         val read = withContext(Dispatchers.IO) { runCatching { readGoal(c, goal) }.getOrNull() }
         if (read != null && read != (outcomeFor(goal) to (goalSignals(goal) + outcomeFor(goal))))
-            value = withContext(Dispatchers.Default) { build(read) }
+            value = withContext(Dispatchers.Default) { build(read) }.also { SummaryCache.put(key, it) }
     }
     return summary
 }
@@ -158,7 +169,7 @@ internal fun YourNormalCard(rows: List<Event>, goal: String, demo: Boolean, rewi
     Surface(shape = RoundedCornerShape(22.dp), color = Panel, modifier = Modifier.semantics { contentDescription = "Your normal: $label" }) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Heading("Your normal")
+                Heading("What moved")
                 Text(label, Modifier.background(accent, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp),
                     color = Color(0xff161619), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
             }
@@ -220,12 +231,6 @@ internal fun YourNormalCard(rows: List<Event>, goal: String, demo: Boolean, rewi
                 s.trends == null -> Text("Starts after about 6 months of data. It compares this month with you 4 to 6 months ago, so slow changes the daily check absorbs still get noticed.", color = Muted, style = MaterialTheme.typography.bodySmall)
                 s.trends.isEmpty() -> Text("No slow changes compared with 4 to 6 months ago.", color = Muted)
                 else -> s.trends.forEach { Text(trendText(it), color = Watch) }
-            }
-            val tip = s.contrast?.differences?.firstOrNull()
-            if (tip != null) {
-                HorizontalDivider(color = Line)
-                Caption("For your goal: your best vs worst days")
-                Text("${tip.signal.label}: ${showSignal(tip.signal, tip.bestDays)} on your best days, ${showSignal(tip.signal, tip.worstDays)} on your worst.")
             }
         }
     }

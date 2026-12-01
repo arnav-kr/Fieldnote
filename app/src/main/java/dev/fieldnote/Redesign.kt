@@ -1,0 +1,421 @@
+package dev.fieldnote
+
+import android.content.SharedPreferences
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/* One colour per kind of data. Status always gets a word and a symbol too, never colour alone. */
+internal val SleepColor = Color(0xffa6aeff)
+internal val MoveColor = Color(0xff88dcba)
+internal val PhoneColor = Color(0xffffcd90)
+internal val HeartColor = Color(0xff9edde3)
+private val SteadyC = Color(0xff88dcba)
+private val WatchC = Color(0xffffcd90)
+private val DriftC = Color(0xffffa2cd)
+private val Hairline = Color(0xff3a3a3f)
+
+internal fun colorFor(s: Signal) = when (s) {
+    Signal.SLEEP, Signal.BEDTIME -> SleepColor
+    Signal.STEPS, Signal.LONGEST_SIT -> MoveColor
+    Signal.RESTING_HR -> HeartColor
+    else -> PhoneColor
+}
+
+/** Lower-case name used inside sentences. */
+internal fun spoken(s: Signal) = when (s) {
+    Signal.SLEEP -> "sleep"; Signal.BEDTIME -> "bedtime"; Signal.STEPS -> "steps"; Signal.PHONE -> "phone time"
+    Signal.PICKUPS -> "phone pickups"; Signal.LATE_PHONE -> "late-night phone"; Signal.LONGEST_SIT -> "sitting"
+    Signal.RESTING_HR -> "resting heart rate"
+}
+
+/** Days in a row, ending on the last day with data, that this signal was off its normal. */
+internal fun daysOff(days: List<DaySignals>, signal: Signal): Int {
+    val last = days.indexOfLast { it.values.isNotEmpty() }
+    var n = 0
+    for (i in last downTo 0) { if ((deviation(days, i, signal) ?: 0.0) >= 1.0) n++ else break }
+    return n
+}
+
+private fun joinSpoken(list: List<Signal>) = when (list.size) {
+    0 -> ""; 1 -> spoken(list[0]); else -> list.dropLast(1).joinToString(", ") { spoken(it) } + " and " + spoken(list.last())
+}
+
+/* ---------------------------------------------------------------- shared pieces */
+
+/** A 7-14 day line over a shaded "your normal" band. No legend: the band says what it is. */
+@Composable
+internal fun BandSparkline(values: List<Double?>, normal: Normal?, color: Color, modifier: Modifier = Modifier) {
+    val measurer = rememberTextMeasurer()
+    Canvas(modifier) {
+        val pts = values.withIndex().filter { it.value != null }
+        if (pts.isEmpty()) return@Canvas
+        val vals = pts.map { it.value!! } + listOfNotNull(normal?.let { it.mean - it.spread }, normal?.let { it.mean + it.spread })
+        val pad = ((vals.max() - vals.min()).coerceAtLeast(1e-6)) * 0.2
+        val lo = vals.min() - pad; val hi = vals.max() + pad
+        fun y(v: Double) = (size.height * (1 - (v - lo) / (hi - lo))).toFloat()
+        fun x(i: Int) = if (values.size <= 1) size.width / 2 else size.width * i / (values.size - 1f)
+        normal?.let {
+            val top = y(it.mean + it.spread); val bottom = y(it.mean - it.spread)
+            drawRoundRect(color.copy(alpha = .18f), Offset(0f, top), Size(size.width, bottom - top), CornerRadius(6.dp.toPx()))
+            val label = measurer.measure("your normal", TextStyle(color = color.copy(alpha = .75f), fontSize = 9.sp))
+            drawText(label, topLeft = Offset(4.dp.toPx(), (bottom - label.size.height - 1.dp.toPx()).coerceIn(0f, size.height - label.size.height)))
+        }
+        val path = Path()
+        pts.forEachIndexed { k, p -> if (k == 0) path.moveTo(x(p.index), y(p.value!!)) else path.lineTo(x(p.index), y(p.value!!)) }
+        drawPath(path, color, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        val last = pts.last()
+        drawCircle(color, 4.5.dp.toPx(), Offset(x(last.index), y(last.value!!)))
+    }
+}
+
+/** "The science · Sleep Regularity Index": opens four short sections. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ScienceChip(sc: Science, modifier: Modifier = Modifier) {
+    var open by remember { mutableStateOf(false) }
+    val name = sc.model.substringBefore(',').replaceFirstChar { it.uppercase() }
+    Text("The science · $name", modifier.clip(RoundedCornerShape(50)).border(1.dp, Hairline, RoundedCornerShape(50))
+        .clickable { open = true }.padding(horizontal = 12.dp, vertical = 6.dp).semantics { contentDescription = "The science behind this: $name" },
+        style = MaterialTheme.typography.labelMedium, color = Muted)
+    if (open) ModalBottomSheet(onDismissRequest = { open = false }, containerColor = Color(0xff1c1c1f)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text(sc.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Caption(sc.model.replaceFirstChar { it.uppercase() })
+            listOf("In plain words" to sc.plain, "What we measured" to sc.measured, "What studies found" to sc.found, "What this can't tell you" to sc.limits).forEach { (h, b) ->
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { Text(h, color = Lilac, style = MaterialTheme.typography.labelLarge); Text(b) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("${sc.evidence.label} evidence", Modifier.border(1.dp, Hairline, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium)
+                Text("Not medical advice", Modifier.border(1.dp, Hairline, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium, color = Muted)
+            }
+        }
+    }
+}
+
+@Composable
+private fun InsightCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
+    Surface(shape = RoundedCornerShape(22.dp), color = Panel, modifier = modifier) {
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+    }
+
+/* ---------------------------------------------------------------- Today */
+
+/** Big status word, the reason, and 14 dots where filled = a day off your normal. */
+@Composable
+internal fun StatusCard(s: NormalSummary, open: () -> Unit) {
+    val r = s.report
+    val moved = r.moved.map { it.signal }.take(2)
+    val n = moved.maxOfOrNull { daysOff(s.days, it) }?.coerceAtLeast(1) ?: r.daysInARow
+    val (word, symbol, color, reason) = when (r.state) {
+        DriftState.LEARNING -> Quad("Learning", "…", Muted, "Getting to know you: day ${s.daysWithData.coerceAtMost(14)} of 14.")
+        DriftState.STEADY -> Quad("Steady", "✓", SteadyC, "You're right on your normal.")
+        DriftState.WATCH -> Quad("Watch", "◐", WatchC, "${joinSpoken(moved).replaceFirstChar { it.uppercase() }} slipping. $n ${if (n == 1) "day" else "days"} off your normal.")
+        DriftState.DRIFTING -> Quad("Drifting", "↗", DriftC, "Your ${joinSpoken(moved)} ${if (moved.size > 1) "have" else "has"} been off your normal for $n days.")
+    }
+    Surface(onClick = open, shape = RoundedCornerShape(26.dp), color = Panel, modifier = Modifier.semantics { contentDescription = "$word. $reason Open your twin" }) {
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Caption("Compared with your twin")
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.size(40.dp).background(color, CircleShape), contentAlignment = Alignment.Center) { Text(symbol, color = Color(0xff161619), fontSize = 20.sp, fontWeight = FontWeight.Bold) }
+                Text(word, fontSize = 32.sp, fontWeight = FontWeight.Bold, color = color)
+            }
+            Text(reason, fontSize = 18.sp, lineHeight = 24.sp)
+            // 14 dots, one per day; filled when that day was off your normal. Three in a row is what the twin looks for.
+            val last = s.days.indexOfLast { it.values.isNotEmpty() }
+            if (last >= 0) {
+                val from = (last - 13).coerceAtLeast(0)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    for (i in from..last) {
+                        val score = scoreDay(s.days, i)?.first
+                        val m = Modifier.size(12.dp)
+                        when {
+                            score == null -> Box(m.padding(4.dp).background(Hairline, CircleShape))
+                            score >= DRIFT_AT -> Box(m.background(DriftC, CircleShape))
+                            score >= WATCH_AT -> Box(m.background(WatchC, CircleShape))
+                            else -> Box(m.border(1.5.dp, Muted, CircleShape))
+                        }
+                    }
+                }
+                Caption("Last 14 days · filled = a day off your normal")
+            }
+        }
+    }
+}
+
+private data class Quad(val a: String, val b: String, val c: Color, val d: String)
+
+/** Full-width row: name and value on the left, the line over your normal band on the right. */
+@Composable
+internal fun SignalRow(s: NormalSummary, signal: Signal, label: String, onClick: (() -> Unit)?) {
+    val last = s.days.indexOfLast { it.values.isNotEmpty() }
+    val recent = if (last < 0) emptyList() else s.days.subList((last - 13).coerceAtLeast(0), last + 1)
+    val values = recent.map { it.values[signal] }
+    val latest = values.lastOrNull { it != null }
+    val normal = s.report.signals.find { it.signal == signal }?.normal ?: if (last > 0) normalBefore(s.days, last, signal) else null
+    val color = colorFor(signal)
+    val inner: @Composable () -> Unit = {
+        Row(Modifier.fillMaxWidth().height(96.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(.45f)) {
+                Caption(label)
+                Text(latest?.let { showSignal(signal, it) } ?: "—", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = color)
+                Caption(normal?.let { "usual " + showSignal(signal, it.mean) } ?: "learning")
+            }
+            BandSparkline(values, normal, color, Modifier.weight(.55f).fillMaxHeight())
+        }
+    }
+    if (onClick != null) Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = Panel) { inner() }
+    else Surface(shape = RoundedCornerShape(20.dp), color = Panel) { inner() }
+}
+
+/* ---------------------------------------------------------------- Twin */
+
+private val TwinAxes = listOf(Signal.SLEEP, Signal.BEDTIME, Signal.STEPS, Signal.LATE_PHONE, Signal.PICKUPS, Signal.RESTING_HR)
+private fun axisName(s: Signal) = when (s) { Signal.LATE_PHONE -> "Late phone"; Signal.RESTING_HR -> "Heart"; else -> s.label }
+
+/** Per axis: your recent value (last 3 days), your normal before them, and how far apart in usual spreads. */
+internal data class TwinPoint(val signal: Signal, val recent: Double?, val normal: Normal?) {
+    val z get() = if (recent == null || normal == null) 0.0 else ((recent - normal.mean) / normal.spread).coerceIn(-2.4, 2.4)
+    val outside get() = recent != null && normal != null && kotlin.math.abs((recent - normal.mean) / normal.spread) >= 1.0
+}
+
+internal fun twinPoints(days: List<DaySignals>): List<TwinPoint> {
+    val last = days.indexOfLast { it.values.isNotEmpty() }
+    if (last < 0) return emptyList()
+    val start = (last - 2).coerceAtLeast(0)
+    return TwinAxes.map { sig ->
+        val recent = (start..last).mapNotNull { days[it].values[sig] }.takeIf { it.isNotEmpty() }?.average()
+        TwinPoint(sig, recent, normalBefore(days, start, sig))
+    }
+}
+
+/** A perfect hexagon band = your twin (within one usual spread). The line = you, last 3 days. Out = more than usual. */
+@Composable
+internal fun TwinRadar(points: List<TwinPoint>, modifier: Modifier = Modifier) {
+    val measurer = rememberTextMeasurer()
+    Canvas(modifier) {
+        val c = Offset(size.width / 2, size.height / 2)
+        val big = min(size.width, size.height) / 2 - 30.dp.toPx()
+        fun at(i: Int, r: Float): Offset { val a = -PI / 2 + i * 2 * PI / points.size; return Offset(c.x + r * cos(a).toFloat(), c.y + r * sin(a).toFloat()) }
+        fun radius(z: Double) = (big * (z + 2.5) / 5).toFloat()
+        fun hex(r: Float) = Path().apply { points.indices.forEach { i -> val p = at(i, r); if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) }; close() }
+        drawPath(hex(big), Hairline, style = Stroke(1.dp.toPx()))
+        points.indices.forEach { i -> drawLine(Hairline, c, at(i, big), 1.dp.toPx()) }
+        val band = Path().apply { fillType = PathFillType.EvenOdd; addPath(hex(radius(1.0))); addPath(hex(radius(-1.0))) }
+        drawPath(band, SteadyC.copy(alpha = .22f))
+        drawPath(hex(radius(0.0)), SteadyC.copy(alpha = .5f), style = Stroke(1.dp.toPx()))
+        val you = Path().apply { points.forEachIndexed { i, p -> val o = at(i, radius(p.z)); if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) }; close() }
+        drawPath(you, DriftC.copy(alpha = .14f))
+        drawPath(you, DriftC, style = Stroke(2.5.dp.toPx(), join = StrokeJoin.Round))
+        points.forEachIndexed { i, p ->
+            drawCircle(if (p.outside) DriftC else Ink, 4.dp.toPx(), at(i, radius(p.z)))
+            val style = TextStyle(color = if (p.outside) Ink else Muted, fontSize = 12.sp, fontWeight = if (p.outside) FontWeight.Bold else FontWeight.Normal)
+            val text = measurer.measure(axisName(p.signal), style)
+            val o = at(i, big + 16.dp.toPx())
+            drawText(text, topLeft = Offset((o.x - text.size.width / 2).coerceIn(0f, size.width - text.size.width), o.y - text.size.height / 2))
+        }
+    }
+}
+
+@Composable
+internal fun TwinPage(rows: List<Event>, prefs: SharedPreferences, demo: Boolean, rewind: () -> Unit) {
+    val goal = prefs.getString("goal", "").orEmpty()
+    val s = rememberNormalSummary(rows, goal, demo)
+    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("Your twin", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+        Text("Your twin is you on a normal week, learned from your last 14 days.", color = Muted)
+        if (s == null) { Caption("Working out your normal…"); return@Column }
+        if (s.report.state == DriftState.LEARNING) {
+            EmptyNote("Getting to know you", "Day ${s.daysWithData.coerceAtMost(14)} of 14. Your twin appears once there are 5 days of data.")
+            return@Column
+        }
+        val base = remember(s) { twinPoints(s.days) }
+        val sleepPoint = base.find { it.signal == Signal.SLEEP }
+        val sleepNow = sleepPoint?.recent
+        var sleep by remember(sleepNow) { mutableFloatStateOf((sleepNow ?: 7.0).toFloat()) }
+        val shown = base.map { if (it.signal == Signal.SLEEP && sleepNow != null) it.copy(recent = sleep.toDouble()) else it }
+
+        InsightCard {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(12.dp).background(SteadyC.copy(alpha = .5f), RoundedCornerShape(3.dp))); Text("  Your twin", style = MaterialTheme.typography.labelMedium, color = Muted)
+                Spacer(Modifier.width(16.dp))
+                Box(Modifier.width(16.dp).height(3.dp).background(DriftC)); Text("  You, last 3 days", style = MaterialTheme.typography.labelMedium, color = Muted)
+            }
+            TwinRadar(shown, Modifier.fillMaxWidth().height(290.dp).semantics {
+                contentDescription = "Radar: " + shown.joinToString { "${axisName(it.signal)} ${if (it.outside) "outside" else "inside"} your normal" }
+            })
+            Caption("Outside the green band = off your normal. Further out = more than usual.")
+            val sleepNormal = sleepPoint?.normal
+            if (sleepNow != null && sleepNormal != null) {
+                val normal = sleepNormal
+                HorizontalDivider(color = Hairline)
+                Heading("What if you slept…")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Slider(sleep, { sleep = (it * 10).roundToInt() / 10f }, Modifier.weight(1f), valueRange = 4f..9f,
+                        colors = SliderDefaults.colors(thumbColor = SleepColor, activeTrackColor = SleepColor))
+                    Text("%.1f h".format(sleep), Modifier.padding(start = 12.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = SleepColor)
+                }
+                val inside = sleep >= normal.mean - normal.spread
+                Text(if (inside) "At %.1f h a night you'd be back inside your normal.".format(sleep)
+                     else "At %.1f h you're still %s below your normal of %.1f h.".format(sleep, spanText((normal.mean - sleep) * 60), normal.mean), fontSize = 17.sp)
+                val missed = sleepMissedDays(sleep.toDouble())
+                Text(if (missed > 0) "5 years like this: about $missed days of sleep missed, against 7 h a night." else "That's in the 7–8 h range studies call healthy.", color = Muted)
+                ScienceChip(Sciences.SLEEP_RANGE)
+            }
+            HorizontalDivider(color = Hairline)
+            shown.chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth()) {
+                    pair.forEach { p ->
+                        Column(Modifier.weight(1f).padding(vertical = 2.dp)) {
+                            Text(axisName(p.signal) + " " + (p.recent?.let { showSignal(p.signal, it) } ?: "—"),
+                                fontWeight = if (p.outside) FontWeight.Bold else FontWeight.Normal, color = if (p.outside) DriftC else Ink)
+                            Caption(p.normal?.let { "usual " + showSignal(p.signal, it.mean) } ?: "learning")
+                        }
+                    }
+                }
+            }
+            ScienceChip(Sciences.TWIN)
+        }
+
+        YourNormalCard(rows, goal, demo, rewind)
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+/* ---------------------------------------------------------------- Discover */
+
+/** A concrete if-then plan for the signal that differed most between your best and worst days. */
+internal fun ifThenFor(signal: Signal, lessIsBetter: Boolean): String = when (signal) {
+    Signal.LATE_PHONE -> "If it's 11 pm and you're still on your phone, then it goes on the charger across the room."
+    Signal.PHONE -> "If you open a social app after dinner, then set a 15-minute timer first."
+    Signal.PICKUPS -> "If you pick up your phone without a reason, then put it face down for 10 minutes."
+    Signal.BEDTIME -> "If it's 30 minutes before your usual bedtime, then lights down and phone away."
+    Signal.STEPS -> "If you've been sitting for an hour, then walk for 5 minutes."
+    Signal.LONGEST_SIT -> "If you've sat for 50 minutes, then stand up and stretch."
+    Signal.SLEEP -> "If it's 10:30 pm, then start getting ready for bed."
+    Signal.RESTING_HR -> if (lessIsBetter) "If you had a short night, then keep the next evening calm." else "If your heart rate is up, then take it easy today."
+}
+
+private fun outcomeName(s: Signal) = when (s) { Signal.SLEEP -> "sleep"; Signal.STEPS -> "most active"; Signal.RESTING_HR -> "calmest"; else -> "most focused" }
+
+@Composable
+internal fun GoalTipCard(s: NormalSummary) {
+    val c = s.contrast ?: return
+    val d = c.differences.firstOrNull() ?: return
+    val higherOnBest = d.bestDays > d.worstDays
+    val color = colorFor(d.signal)
+    InsightCard {
+        Caption("For your goal · your best vs worst days")
+        Text("Your ${outcomeName(c.outcome)} days had ${if (higherOnBest) "more" else "less"} ${spoken(d.signal)}",
+            fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold)
+        val max = maxOf(d.bestDays, d.worstDays).coerceAtLeast(1e-6)
+        listOf("Best days" to d.bestDays, "Worst days" to d.worstDays).forEachIndexed { i, (name, v) ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(name, Modifier.width(88.dp), color = Muted, style = MaterialTheme.typography.labelLarge)
+                Box(Modifier.weight(1f)) {
+                    Box(Modifier.fillMaxWidth((v / max).toFloat().coerceIn(.04f, 1f)).height(18.dp).background(if (i == 0) color else color.copy(alpha = .4f), RoundedCornerShape(6.dp)))
+                }
+                Text(showSignal(d.signal, v), Modifier.padding(start = 10.dp).width(72.dp), fontWeight = FontWeight.Bold)
+            }
+        }
+        Surface(shape = RoundedCornerShape(16.dp), color = Color(0xff2e2b3d)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Try this plan", color = Lilac, style = MaterialTheme.typography.labelLarge)
+                Text(ifThenFor(d.signal, !higherOnBest), fontSize = 17.sp)
+            }
+        }
+        ScienceChip(Sciences.IF_THEN)
+    }
+}
+
+@Composable
+internal fun BedtimeCard(s: NormalSummary) {
+    val nights = s.days.takeLast(14).mapNotNull { it.values[Signal.BEDTIME] }
+    val spread = bedtimeSpread(s.days) ?: return
+    val mean = nights.average()
+    InsightCard {
+        Caption("Bedtime consistency")
+        Text(if (spread < 30) "Your bedtime is steady, within about ${spanText(spread)} most nights"
+             else "Your bedtime moves around by about ${spanText(spread)}", fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold)
+        // One dot per night on a clock line; the band is your usual window.
+        val lo = (nights.min() - 30).coerceAtMost(mean - spread - 15); val hi = (nights.max() + 30).coerceAtLeast(mean + spread + 15)
+        Canvas(Modifier.fillMaxWidth().height(36.dp)) {
+            fun x(v: Double) = (size.width * (v - lo) / (hi - lo)).toFloat()
+            val cy = size.height / 2
+            drawLine(Hairline, Offset(0f, cy), Offset(size.width, cy), 1.dp.toPx())
+            drawRoundRect(SleepColor.copy(alpha = .18f), Offset(x(mean - spread.coerceAtLeast(15.0)), cy - 12.dp.toPx()),
+                Size(x(mean + spread.coerceAtLeast(15.0)) - x(mean - spread.coerceAtLeast(15.0)), 24.dp.toPx()), CornerRadius(8.dp.toPx()))
+            nights.forEach { drawCircle(SleepColor, 5.dp.toPx(), Offset(x(it), cy)) }
+        }
+        Row(Modifier.fillMaxWidth()) { Caption(showSignal(Signal.BEDTIME, lo)); Spacer(Modifier.weight(1f)); Caption("usual " + showSignal(Signal.BEDTIME, mean)); Spacer(Modifier.weight(1f)); Caption(showSignal(Signal.BEDTIME, hi)) }
+        Caption("Last ${nights.size} nights")
+        ScienceChip(Sciences.REGULARITY)
+    }
+}
+
+@Composable
+internal fun HeartAppsCard(reports: org.json.JSONArray) {
+    val items = (0 until reports.length()).map { reports.getJSONObject(it) }
+        .map { it.getString("app") to it.getDouble("mean_difference_bpm") }.sortedByDescending { it.second }.take(4)
+    if (items.isEmpty()) return
+    val top = items.first()
+    InsightCard {
+        Caption("Heart rate during apps")
+        Text(if (top.second >= 1) "Your heart beats ${top.second.roundToInt()} bpm faster during ${top.first} than other apps" else "No app clearly raises your heart rate",
+            fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold)
+        val max = items.maxOf { it.second }.coerceAtLeast(1.0)
+        items.forEach { (app, bpm) ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(app, Modifier.width(96.dp), color = Muted, maxLines = 1, style = MaterialTheme.typography.labelLarge)
+                Box(Modifier.weight(1f)) {
+                    Box(Modifier.fillMaxWidth((bpm.coerceAtLeast(0.0) / max).toFloat().coerceIn(.04f, 1f)).height(16.dp).background(HeartColor.copy(alpha = if (app == top.first) 1f else .5f), RoundedCornerShape(6.dp)))
+                }
+                Text((if (bpm >= 0) "+" else "") + bpm.roundToInt() + " bpm", Modifier.padding(start = 10.dp).width(64.dp), fontWeight = FontWeight.Bold)
+            }
+        }
+        Caption("Compared with other apps at the same time of day, while sitting still. Could still be something else.")
+        ScienceChip(Sciences.HEART_APPS)
+    }
+}
+
+/** Shared by Today's "Discovery of the day": the single most interesting thing, in one line. */
+internal fun discoveryOfTheDay(s: NormalSummary?, reports: org.json.JSONArray): String? {
+    val top = (0 until reports.length()).map { reports.getJSONObject(it) }.maxByOrNull { it.getDouble("mean_difference_bpm") }
+    if (top != null && top.getDouble("mean_difference_bpm") >= 3) return "Your heart beats ${top.getDouble("mean_difference_bpm").roundToInt()} bpm faster during ${top.getString("app")} than other apps."
+    val c = s?.contrast ?: return null
+    val d = c.differences.firstOrNull() ?: return null
+    return "Your ${outcomeName(c.outcome)} days had ${if (d.bestDays > d.worstDays) "more" else "less"} ${spoken(d.signal)}: ${showSignal(d.signal, d.bestDays)} vs ${showSignal(d.signal, d.worstDays)}."
+}
