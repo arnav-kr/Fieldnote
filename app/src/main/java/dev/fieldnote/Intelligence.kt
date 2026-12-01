@@ -172,6 +172,9 @@ fun answer(
     var end = now
     var anchor = now
     var offline = false
+    val keywordPlan = listOf(op, src)
+    // Cloud models sometimes give times in seconds, not milliseconds.
+    fun millis(v: Long) = if (v in 1 until 100_000_000_000L) v * 1000 else v
     var follow = JSONArray()
     val history =
         JSONArray(sharedHistory(previous.takeLast(8).map { it.first to it.second }, level).map { msg(it.first, it.second.take(1200)) })
@@ -198,16 +201,16 @@ fun answer(
                 for (i in 0 until history.length()) request.put(history[i])
                 val safe = scrubbed(request)
                 SentLog.record(sentText(safe))
-                val plan = JSONObject(modelReply(c, provider, model.ifBlank { provider.defaultModel }, safe, true) {})
+                val plan = jsonObjectIn(modelReply(c, provider, model.ifBlank { provider.defaultModel }, safe, true) {})
                 follow = plan.optJSONArray("follow_up") ?: JSONArray()
                 op = plan.optString("operation").takeIf { it in operations } ?: op
                 src = plan.optString("source").takeIf { it in sources }.orEmpty()
                 term = plan.optString("term")
-                end = plan.optLong("to", now).coerceIn(0, now)
-                start = plan.optLong("from", start).coerceIn(0, end)
-                anchor = plan.optLong("anchor", end).coerceIn(start, end)
+                end = millis(plan.optLong("to", now)).coerceIn(0, now)
+                start = millis(plan.optLong("from", start)).coerceIn(0, end)
+                anchor = millis(plan.optLong("anchor", end)).coerceIn(start, end)
             }
-            .onFailure { offline = true }
+            .onFailure { } // a failed plan keeps the keyword plan; the answer call is still tried
     }
     if (focused != null) {
         op = "trace_sequence"
@@ -218,7 +221,13 @@ fun answer(
         src = focused.source
         follow = JSONArray()
     }
-    val result = investigate(op, rows, start, end, term, src, anchor, focused?.id)
+    var result = investigate(op, rows, start, end, term, src, anchor, focused?.id)
+    // If the AI's plan finds nothing, the phone's own plan (last 7 days, keyword-picked) is tried before saying "no data".
+    if (focused == null && result.getJSONArray("evidence").length() == 0) {
+        op = keywordPlan[0]; src = keywordPlan[1]; term = ""; follow = JSONArray()
+        start = now - 7 * DAY; end = now; anchor = now
+        result = investigate(op, rows, start, end, term, src, anchor, null)
+    }
     val evidence = result.getJSONArray("evidence")
     val steps = JSONArray()
     var prior = result

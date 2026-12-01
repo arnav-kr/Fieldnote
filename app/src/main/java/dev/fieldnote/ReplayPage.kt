@@ -113,7 +113,7 @@ private fun replayData(rows:List<Event>,day:LocalDate):Pair<JSONArray,JSONArray>
         val categories=(0 until data.first.length()).map{data.first.getJSONArray(it).getString(2)}.distinct()
         val messages=JSONArray().put(JSONObject().put("role","system").put("content","Give each observed activity category a natural short replay chapter title. Preserve its meaning. No inferred purpose, mood, destination or diagnosis. Return a JSON object mapping each input phrase to a title of at most five words."))
             .put(JSONObject().put("role","user").put("content",JSONArray(categories).toString()))
-        val result=withContext(Dispatchers.IO){runCatching{JSONObject(modelReply(c,provider,c.prefs().getString("model","").orEmpty(),messages,true) {})}.getOrNull()}
+        val result=withContext(Dispatchers.IO){runCatching{jsonObjectIn(modelReply(c,provider,c.prefs().getString("model","").orEmpty(),messages,true) {})}.getOrNull()}
         if(result!=null){
             val valid=JSONObject()
             categories.forEach{key->val value=result.optString(key).trim();if(value.length in 2..44 && value.all{it.isLetterOrDigit()||it in " -’'"})valid.put(key,value)}

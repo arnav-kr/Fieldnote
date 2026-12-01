@@ -96,6 +96,9 @@ fun modelEndpoint(provider: Provider, base: String, model: String): URI {
     }
 }
 
+/** Cloud models often wrap JSON in ```json fences or a sentence: keep only the object itself. */
+fun jsonObjectIn(text: String): JSONObject = JSONObject(text.substring(text.indexOf('{'), text.lastIndexOf('}') + 1))
+
 internal fun Message.visibleText(): String = contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }
 
 fun localModelFile(c: Context) = File(c.noBackupFilesDir, "companion.litertlm")
