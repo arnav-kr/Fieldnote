@@ -40,20 +40,37 @@ fun demoWorld(now: Long, zone: ZoneId = ZoneId.systemDefault()): List<Event> {
         val weekend = day.dayOfWeek.value >= 6
         // Places: home, the walk or bus to college, college, and home again (after the 4-5 pm sessions).
         if (day == last) {
-            out += Event("location", at(6.0), at(9.2), "Home", detail = "$HOME_AT ±12 m")
-            // The metro ride: a fix every 5 minutes along the line, so Replay draws the route on its map.
-            val t0 = at(9.2); val t1 = at(10.3)
-            val steps = ((t1 - t0) / (5 * MIN)).toInt()
-            for (k in 0..steps) {
-                val (lat, lon) = alongRoute(k.toDouble() / steps)
-                out += Event("location", t0 + k * 5 * MIN, t0 + k * 5 * MIN, "In motion · metro to Malleshwaram", 8.0, "%.5f,%.5f ±15 m".format(java.util.Locale.ROOT, lat, lon))
+            // Yesterday: the trip to the hackathon, stop by stop, with a fix every 3 minutes while moving so Replay draws it.
+            val stops = listOf( // spread out so their labels don't overlap on the Replay map
+                Stop("Home", 13.13000, 77.58500, 6.0, 8.6),
+                Stop("Chai stall", 13.11300, 77.59600, 8.75, 9.0),
+                Stop("Bus stop, Yelahanka", 13.09600, 77.59800, 9.15, 9.3),
+                Stop("Hebbal", 13.04000, 77.59700, 9.85, 9.95),
+                Stop("Breakfast, Sanjaynagar", 13.04400, 77.57400, 10.2, 10.5),
+                Stop("MSRIT · hackathon", 13.03060, 77.56490, 10.65, 27.5),
+            )
+            stops.forEach { out += Event("location", at(it.from), at(it.to), it.name, detail = "%.5f,%.5f ±10 m".format(java.util.Locale.ROOT, it.lat, it.lon)) }
+            // One moving record per leg (no coordinates, so the map shows only the named stops and the path between them).
+            stops.zipWithNext().forEach { (a, b) ->
+                val bus = a.name.startsWith("Bus") || a.name == "Hebbal"
+                out += Event("location", at(a.to), at(b.from), if (bus) "In motion · bus" else "Walking", if (bus) 8.0 else 1.5, "sample")
             }
-            out += Event("location", at(10.3), at(10.5), "Walk from the station", 1.5, "13.03150,77.56700 ±10 m")
-            out += Event("location", at(10.5), at(27.5), "MSRIT · hackathon hall", detail = "$MSRIT_AT ±10 m")
-        // Heart rate through the day: travel, a nervous pitch practice, a calm lunch, a late push.
-            listOf(9.4 to 92.0, 9.8 to 88.0, 10.4 to 104.0, 11.0 to 84.0, 12.5 to 79.0, 13.5 to 75.0, 15.0 to 97.0,
-                15.5 to 101.0, 18.0 to 82.0, 20.0 to 80.0, 21.5 to 78.0, 22.5 to 74.0).forEach { (h, bpm) ->
-                out += Event("heart", at(h), at(h), "Heart rate", bpm + jitter(1.5), "sample")
+            // Heart rate every 5 minutes from waking to bed, so Replay always has a pulse: higher on the move,
+            // a nervous pitch practice at 3 pm, calmer late at night. (4-6 pm already has the app-session readings.)
+            val bed = sleeps.firstOrNull { dayOf(it.start, zone) == day }?.start ?: at(24.5)
+            var t = at(6.5)
+            while (t < bed) {
+                val h = (t - w.first) / (60.0 * MIN) + DAY_STARTS_AT_HOUR
+                val moving = stops.zipWithNext().any { (a, b) -> h >= a.to && h < b.from }
+                val bpm = when {
+                    moving -> 96.0
+                    h in 15.0..15.7 -> 101.0
+                    h < 9.0 -> 70.0
+                    h >= 22.0 -> 72.0
+                    else -> 79.0
+                }
+                if (h !in 16.0..18.0) out += Event("heart", t, t, "Heart rate", bpm + jitter(3.0), "sample")
+                t += 5 * MIN
             }
         } else if (!weekend) {
             out += Event("location", at(6.0), at(8.8), "Home", detail = "$HOME_AT ±12 m")
@@ -93,6 +110,7 @@ private fun hourOf(t: Long, zone: ZoneId) = java.time.Instant.ofEpochMilli(t).at
 private fun at(day: LocalDate, zone: ZoneId, hour: Double) = dayWindow(day, zone).first + ((hour - DAY_STARTS_AT_HOUR) * 60 * MIN).toLong()
 
 // Sample places (public landmarks, no real person lives here). Home is near NMIT, Yelahanka.
+private data class Stop(val name: String, val lat: Double, val lon: Double, val from: Double, val to: Double)
 private const val HOME_AT = "13.11550,77.58800"
 private const val COLLEGE_AT = "13.12870,77.58710"
 private const val MSRIT_AT = "13.03060,77.56490"

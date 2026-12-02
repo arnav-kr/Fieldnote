@@ -334,8 +334,6 @@ internal fun DriftHistory(s: NormalSummary, rewind: () -> Unit) {
             drawText(end, topLeft = Offset(size.width - end.size.width, size.height - 13.dp.toPx()))
         }
         Caption("Each bar is one day: how far it was from your normal, across all your signals.")
-        if (off > 0) Text("▶  Replay those days", Modifier.clip(RoundedCornerShape(50)).background(Lilac).clickable { rewind() }.padding(horizontal = 16.dp, vertical = 8.dp),
-            color = FieldColors.OnAccent, fontWeight = FontWeight.Bold)
     }
 }
 
