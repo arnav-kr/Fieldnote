@@ -49,4 +49,16 @@ class GoalAndSampleTest {
         val stops = listOf(Triple("Home", 13.0285, 77.552), Triple("RIT College", 13.0306, 77.5649), Triple("Home", 13.0285, 77.552))
         assertTrue(googleMapsRoute(stops).startsWith("https://www.google.com/maps/dir/?api=1&origin=13.0285,77.552"))
     }
+
+    @Test fun weeklyReportSummarisesTheSampleWeek() {
+        val rows = sampleHistory(now, zone)
+        val d = weeklyReportData(rows, LocalDate.of(2026, 12, 1), zone)
+        assertEquals(7, d.days.size)
+        assertTrue(d.days.all { it.sleepMin != null && it.steps != null && it.pickups != null })
+        assertEquals("Home", d.places.first().first)
+        assertTrue(d.places.any { it.first == "RIT College" })
+        assertTrue(d.headline.isNotBlank())
+        assertTrue(d.insights.size >= 3)
+        assertEquals("1 h 5 min", hm(65))
+    }
 }

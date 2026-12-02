@@ -125,6 +125,7 @@ private val shortDate=DateTimeFormatter.ofPattern("MMM d")
         }
         if(summary!=null) WeekOverview(summary,open)
         ReplayHero(rows,replayDay(rows,demo)){open("Replay")}
+        if(rows.isNotEmpty()) WeeklyReportCard(rows,demo)
         if(summary!=null) StatusCard(summary){open("Twin")}
         if(rows.isEmpty()) Tile("Connect a source","Your timeline starts with the first record.",settings)
         val reports=rememberHeartReports(rows,demo)
