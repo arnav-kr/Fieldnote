@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.*
     BackHandler{back()}
     Column(Modifier.fillMaxSize().padding(bottom=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Row(Modifier.fillMaxWidth().height(56.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
-            FieldBack(::back);Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){repeat(3){i->Spacer(Modifier.size(19.dp,4.dp).background(if(stage!="goal"||i<2)Lilac else Panel,RoundedCornerShape(4.dp)))}}
+            FieldBack(::back);Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){repeat(3){i->Spacer(Modifier.size(19.dp,4.dp).background(if(stage!="goal"||i<2)Lilac else FieldColors.Disabled,RoundedCornerShape(4.dp)))}}
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
             val title=when(stage){"goal"->"What would you like to understand?";"sources"->"What can Fieldnote use?";else->source}
@@ -46,7 +46,7 @@ import androidx.compose.ui.unit.*
                 "goal"->{options.forEach {FieldOption(it,it==goal){goal=it}};if(goal==options.last())FieldInput("Your goal",custom){custom=it}}
                 "sources"->{sources.forEach { (label,on)->
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(Panel,RoundedCornerShape(17.dp)).clickable {source=label;stage="reason"}.heightIn(min=64.dp).padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                        Box(Modifier.size(36.dp).background(when(label){"Health"->Color(0xffeba798);"Movement"->Color(0xff88dcba);else->Lilac},RoundedCornerShape(50)),contentAlignment=Alignment.Center){Text(when(label){"Health"->"♥";"Movement"->"↗";else->"▯"},color=Color.Black,fontSize=20.sp)}
+                        Box(Modifier.size(36.dp).background(when(label){"Health"->FieldColors.Heart;"Movement"->FieldColors.Move;else->Lilac},RoundedCornerShape(50)),contentAlignment=Alignment.Center){Text(when(label){"Health"->"♥";"Movement"->"↗";else->"▯"},color=Color.Black,fontSize=20.sp)}
                         Column(Modifier.weight(1f)){Text(label);Caption(if(on)"Connected" else "Optional")};Arrow()
                     }
                 };Caption("You can disconnect a source at any time.")}

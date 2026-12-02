@@ -72,13 +72,14 @@ import kotlin.math.roundToInt
     val names=listOf("Today","Twin","Discover","Momo","You")
     val icons=listOf(R.drawable.nav_home to R.drawable.nav_home_fill,R.drawable.nav_patterns to R.drawable.nav_patterns_fill,
         R.drawable.nav_discover to R.drawable.nav_discover_fill,R.drawable.nav_ask to R.drawable.nav_ask_fill,R.drawable.nav_you to R.drawable.nav_you_fill)
-    Surface(color=Color(0xff161617)) {
+    val pal=LocalFieldPalette.current
+    Surface(color=pal.dock,shadowElevation=if(pal.light)8.dp else 0.dp) {
         Column { HorizontalDivider(); Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical=4.dp)) {
             routes.forEachIndexed { i,key ->
                 val active=key==tab || key=="Now" && tab !in routes
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable{open(key)}.padding(vertical=6.dp).semantics{contentDescription=names[i]},horizontalAlignment=Alignment.CenterHorizontally) {
-                    Icon(painterResource(if(active) icons[i].second else icons[i].first),null,Modifier.size(22.dp),tint=if(active)Color.White else Color.Gray)
-                    Text(names[i],fontSize=11.sp,color=if(active)Color.White else Color.Gray,fontWeight=if(active)FontWeight.SemiBold else FontWeight.Normal)
+                    Icon(painterResource(if(active) icons[i].second else icons[i].first),null,Modifier.size(22.dp),tint=if(active)pal.ink else pal.faint)
+                    Text(names[i],fontSize=11.sp,color=if(active)pal.ink else pal.faint,fontWeight=if(active)FontWeight.SemiBold else FontWeight.Normal)
                 }
             }
         }}
@@ -104,11 +105,24 @@ private val shortDate=DateTimeFormatter.ofPattern("MMM d")
     val context=androidx.compose.ui.platform.LocalContext.current
     val sync by JournalRefresh.state.collectAsState()
     androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing=sync.running && !demo,onRefresh={if(!demo)JournalRefresh.request(context)}){
-    Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(16.dp)) {
-        Text(if(name.isBlank())"Today" else "Hi, $name",style=MaterialTheme.typography.displaySmall)
-        if(!demo){FieldTextAction({JournalRefresh.request(context)},enabled=!sync.running){Text(if(sync.running)"Syncing…" else "Sync now")};if(sync.message.isNotBlank())Caption(sync.message)}
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(top=FieldSpace.xs),verticalArrangement=Arrangement.spacedBy(FieldSpace.xl)) {
         val goal=prefs.getString("goal","").orEmpty()
         val summary=rememberNormalSummary(rows,goal,demo)
+        Column(verticalArrangement=Arrangement.spacedBy(FieldSpace.xs)){
+            Text(day.plusWeeks(week.toLong()).format(DateTimeFormatter.ofPattern("EEEE, d MMMM")).uppercase(),style=FieldType.overline(),color=FieldColors.Faint)
+            Text(if(name.isBlank())"Today" else "Hi, $name",style=FieldType.display(),color=FieldColors.Ink)
+            Text(when(summary?.report?.state){
+                DriftState.STEADY->"Your week looks like your usual."
+                DriftState.WATCH->"A couple of things moved a little this week."
+                DriftState.DRIFTING->"Some of your days have drifted from your usual."
+                DriftState.LEARNING->"Fieldnote is still learning your usual."
+                null->"Looking through your days…"
+            },style=FieldType.body(),color=FieldColors.Muted)
+        }
+        if(!demo)Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(FieldSpace.s)){
+            FilterChip(selected=false,onClick={JournalRefresh.request(context)},enabled=!sync.running,label={Text(if(sync.running)"Syncing…" else "Sync now",style=FieldType.meta())},shape=FieldShapes.Pill,modifier=Modifier.heightIn(min=48.dp))
+            if(sync.message.isNotBlank())Text(sync.message,style=FieldType.meta(),color=FieldColors.Faint)
+        }
         if(summary!=null) WeekOverview(summary,open)
         ReplayHero(rows,replayDay(rows,demo)){open("Replay")}
         if(summary!=null) StatusCard(summary){open("Twin")}
@@ -117,7 +131,7 @@ private val shortDate=DateTimeFormatter.ofPattern("MMM d")
         val discovery=remember(summary,reports){discoveryOfTheDay(summary,reports)}
         if(prefs.getBoolean("showMomoNote",true)){
             val finding=remember(rows,goal){weeklyFinding(rows,goal)}
-            Surface(onClick={open("Patterns")},shape=RoundedCornerShape(22.dp),color=Color(0xffbeb5fc),contentColor=Color(0xff211d2a)){
+            Surface(onClick={open("Patterns")},shape=RoundedCornerShape(22.dp),color=LocalFieldPalette.current.feature,contentColor=LocalFieldPalette.current.onFeature){
                 Column(Modifier.fillMaxWidth().padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                     Row(verticalAlignment=Alignment.CenterVertically){Momo(Modifier.size(36.dp),greet=true);Text("  Discovery of the day",fontWeight=FontWeight.SemiBold)}
                     Text(discovery?:finding?.title?:"I’ll look for connections as your history builds.",style=MaterialTheme.typography.titleLarge)
@@ -148,7 +162,7 @@ private val shortDate=DateTimeFormatter.ofPattern("MMM d")
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.Bottom){
             days.forEachIndexed { i,d -> Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { offset=i }.height(116.dp),verticalArrangement=Arrangement.Bottom,horizontalAlignment=Alignment.CenterHorizontally){
                 val height=(values[i]?:0)*62f/(values.filterNotNull().maxOrNull()?:1).coerceAtLeast(1)
-                Spacer(Modifier.width(16.dp).height(height.dp).background(if(offset==i)MaterialTheme.colorScheme.primary else Color.DarkGray,RoundedCornerShape(6.dp)))
+                Spacer(Modifier.width(16.dp).height(height.dp).background(if(offset==i)MaterialTheme.colorScheme.primary else FieldColors.Track,RoundedCornerShape(6.dp)))
                 Caption(d.dayOfWeek.name.take(2));Text(d.dayOfMonth.toString())
             }}
         }
@@ -239,12 +253,13 @@ private val shortDate=DateTimeFormatter.ofPattern("MMM d")
         when(section){
             "You"->{
                 Row(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(22.dp)).padding(12.dp),verticalAlignment=Alignment.CenterVertically){
-                    Box(Modifier.size(52.dp).background(Lilac,RoundedCornerShape(18.dp)),contentAlignment=Alignment.Center){Text(name.take(1).uppercase().ifEmpty{"Y"},color=Color.Black,fontSize=22.sp)}
+                    Box(Modifier.size(52.dp).background(Lilac,RoundedCornerShape(18.dp)),contentAlignment=Alignment.Center){Text(name.take(1).uppercase().ifEmpty{"Y"},color=FieldColors.OnAccent,fontSize=22.sp)}
                     SettingRow(name.ifBlank{"Your profile"},"Edit"){section="Your profile"}
                 }
                 Column(Modifier.background(Panel,RoundedCornerShape(22.dp))){
                     SettingRow("Your goal",goal){section="Your goal"};HorizontalDivider()
                     SettingRow("Saved ideas",ideas.size.toString()){section="Saved ideas"};HorizontalDivider()
+                    SettingRow("Theme",themeLabel()){section="Theme"};HorizontalDivider()
                     SettingRow("Settings",onClick=settings)
                 }
             }
@@ -265,6 +280,7 @@ private val shortDate=DateTimeFormatter.ofPattern("MMM d")
                 }
                 if(custom){FieldInput("Your goal",draft){draft=it};FieldAction("Save goal",{commit(draft.trim())},enabled=draft.isNotBlank())}
             }
+            "Theme"->ThemePicker()
             else->{
                 if(ideas.isEmpty())EmptyNote("A place for your ideas","Save a suggestion from Momo to find it here.")
                 ideas.forEach { idea->Text(idea);FieldTextAction({ideas=ideas-idea;prefs.edit().putStringSet("savedIdeas",ideas).apply()}){Text("Remove")}}
@@ -290,7 +306,7 @@ private val shortDate=DateTimeFormatter.ofPattern("MMM d")
                 days.forEachIndexed { i,d->
                     Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { index=i }.height(76.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Bottom){
                         val height=points[i]?.let { (it*40f/max).coerceAtLeast(2f) }?:1f
-                        Spacer(Modifier.width(16.dp).height(height.dp).background(if(i==index)MaterialTheme.colorScheme.primary else Color.Gray,RoundedCornerShape(5.dp)))
+                        Spacer(Modifier.width(16.dp).height(height.dp).background(if(i==index)MaterialTheme.colorScheme.primary else FieldColors.Faint,RoundedCornerShape(5.dp)))
                         Caption(d.dayOfWeek.name.take(2))
                     }
                 }

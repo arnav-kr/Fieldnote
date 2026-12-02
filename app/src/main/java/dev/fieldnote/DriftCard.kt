@@ -43,10 +43,10 @@ internal fun normalSummary(events: List<Event>, goal: String, today: LocalDate, 
     return NormalSummary(report, goalContrast(days, goal, outcome = outcome), days.count { it.values.isNotEmpty() }, learning = learning, days = days)
 }
 
-private val Steady = Color(0xff88dcba)
-private val Watch = Color(0xffffcd90)
-private val Drifting = Color(0xffffa2cd)
-private val Line = Color(0xff2c2c30)
+private val Steady: Color @Composable get() = LocalFieldPalette.current.steady
+private val Watch: Color @Composable get() = LocalFieldPalette.current.watch
+private val Drifting: Color @Composable get() = LocalFieldPalette.current.drift
+private val Line: Color @Composable get() = LocalFieldPalette.current.track
 private val dayMonth = DateTimeFormatter.ofPattern("MMM d")
 
 /** A value in the person's own terms: hours, clock time, steps, minutes or bpm. */
@@ -127,7 +127,7 @@ internal fun NormalInsight(rows: List<Event>, goal: String, demo: Boolean, open:
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Heading("Your normal")
                 Text(label, Modifier.background(accent, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp),
-                    color = Color(0xff161619), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    color = FieldColors.OnStatus, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
             }
             Text(line, color = Muted)
             Text("See why  →", color = Lilac)
@@ -180,7 +180,7 @@ internal fun YourNormalCard(rows: List<Event>, goal: String, demo: Boolean, rewi
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Heading("What moved")
                 Text(label, Modifier.background(accent, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp),
-                    color = Color(0xff161619), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    color = FieldColors.OnStatus, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
             }
             when (report.state) {
                 DriftState.LEARNING ->

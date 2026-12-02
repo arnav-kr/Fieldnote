@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -39,16 +40,25 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /* One colour per kind of data. Status always gets a word and a symbol too, never colour alone. */
-internal val SleepColor = Color(0xffa6aeff)
-internal val MoveColor = Color(0xff88dcba)
-internal val PhoneColor = Color(0xffffcd90)
-internal val HeartColor = Color(0xff9edde3)
-private val SteadyC = Color(0xff88dcba)
-private val WatchC = Color(0xffffcd90)
-private val DriftC = Color(0xffffa2cd)
-private val Hairline = Color(0xff3a3a3f)
+internal val SleepColor: Color @Composable get() = LocalFieldPalette.current.sleep
+internal val MoveColor: Color @Composable get() = LocalFieldPalette.current.move
+internal val PhoneColor: Color @Composable get() = LocalFieldPalette.current.phone
+internal val HeartColor: Color @Composable get() = LocalFieldPalette.current.heart
+private val SteadyC: Color @Composable get() = LocalFieldPalette.current.steady
+private val WatchC: Color @Composable get() = LocalFieldPalette.current.watch
+private val DriftC: Color @Composable get() = LocalFieldPalette.current.drift
+private val Hairline: Color @Composable get() = LocalFieldPalette.current.track
 
-internal fun colorFor(s: Signal) = when (s) {
+/** The metric's colour in the current palette (bold and saturated in light mode). */
+@Composable
+internal fun metricColor(s: Signal): Color = when (s) {
+    Signal.SLEEP, Signal.BEDTIME -> FieldColors.Sleep
+    Signal.STEPS, Signal.LONGEST_SIT -> FieldColors.Move
+    Signal.RESTING_HR -> FieldColors.Heart
+    else -> FieldColors.Phone
+}
+
+@Composable internal fun colorFor(s: Signal) = when (s) {
     Signal.SLEEP, Signal.BEDTIME -> SleepColor
     Signal.STEPS, Signal.LONGEST_SIT -> MoveColor
     Signal.RESTING_HR -> HeartColor
@@ -111,7 +121,7 @@ internal fun ScienceChip(sc: Science, modifier: Modifier = Modifier) {
     Text("The science · $name", modifier.clip(RoundedCornerShape(50)).border(1.dp, Hairline, RoundedCornerShape(50))
         .clickable { open = true }.padding(horizontal = 12.dp, vertical = 6.dp).semantics { contentDescription = "The science behind this: $name" },
         style = MaterialTheme.typography.labelMedium, color = Muted)
-    if (open) ModalBottomSheet(onDismissRequest = { open = false }, containerColor = Color(0xff1c1c1f)) {
+    if (open) ModalBottomSheet(onDismissRequest = { open = false }, containerColor = FieldColors.Sheet) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(sc.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Caption(sc.model.replaceFirstChar { it.uppercase() })
@@ -150,7 +160,7 @@ internal fun StatusCard(s: NormalSummary, open: () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Caption("Compared with your twin")
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.size(40.dp).background(color, CircleShape), contentAlignment = Alignment.Center) { Text(symbol, color = Color(0xff161619), fontSize = 20.sp, fontWeight = FontWeight.Bold) }
+                Box(Modifier.size(40.dp).background(color, CircleShape), contentAlignment = Alignment.Center) { Text(symbol, color = FieldColors.OnStatus, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
                 Text(word, fontSize = 32.sp, fontWeight = FontWeight.Bold, color = color)
             }
             Text(reason, fontSize = 18.sp, lineHeight = 24.sp)
@@ -228,6 +238,7 @@ internal fun twinPoints(days: List<DaySignals>): List<TwinPoint> {
 /** A perfect hexagon band = your twin (within one usual spread). The line = you, last 3 days. Out = more than usual. */
 @Composable
 internal fun TwinRadar(points: List<TwinPoint>, modifier: Modifier = Modifier) {
+    val pal = LocalFieldPalette.current
     val measurer = rememberTextMeasurer()
     Canvas(modifier) {
         val c = Offset(size.width / 2, size.height / 2)
@@ -235,16 +246,16 @@ internal fun TwinRadar(points: List<TwinPoint>, modifier: Modifier = Modifier) {
         fun at(i: Int, r: Float): Offset { val a = -PI / 2 + i * 2 * PI / points.size; return Offset(c.x + r * cos(a).toFloat(), c.y + r * sin(a).toFloat()) }
         fun radius(z: Double) = (big * (z + 2.5) / 5).toFloat()
         fun hex(r: Float) = Path().apply { points.indices.forEach { i -> val p = at(i, r); if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) }; close() }
-        drawPath(hex(big), Hairline, style = Stroke(1.dp.toPx()))
-        points.indices.forEach { i -> drawLine(Hairline, c, at(i, big), 1.dp.toPx()) }
+        drawPath(hex(big), pal.track, style = Stroke(1.dp.toPx()))
+        points.indices.forEach { i -> drawLine(pal.track, c, at(i, big), 1.dp.toPx()) }
         // Your normal: one solid, regular shape. Recent days: a pink outline on top. Inward = less, outward = more.
-        drawPath(hex(radius(0.0)), SteadyC.copy(alpha = .35f))
-        drawPath(hex(radius(0.0)), SteadyC, style = Stroke(2.dp.toPx(), join = StrokeJoin.Round))
+        drawPath(hex(radius(0.0)), pal.steady.copy(alpha = .35f))
+        drawPath(hex(radius(0.0)), pal.steady, style = Stroke(2.dp.toPx(), join = StrokeJoin.Round))
         val you = Path().apply { points.forEachIndexed { i, p -> val o = at(i, radius(p.z)); if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) }; close() }
-        drawPath(you, DriftC, style = Stroke(3.dp.toPx(), join = StrokeJoin.Round))
+        drawPath(you, pal.drift, style = Stroke(3.dp.toPx(), join = StrokeJoin.Round))
         points.forEachIndexed { i, p ->
-            drawCircle(if (p.outside) DriftC else Ink, 4.dp.toPx(), at(i, radius(p.z)))
-            val style = TextStyle(color = if (p.outside) Ink else Muted, fontSize = 12.sp, fontWeight = if (p.outside) FontWeight.Bold else FontWeight.Normal)
+            drawCircle(if (p.outside) pal.drift else pal.ink, 4.dp.toPx(), at(i, radius(p.z)))
+            val style = TextStyle(color = if (p.outside) pal.ink else pal.muted, fontSize = 12.sp, fontWeight = if (p.outside) FontWeight.Bold else FontWeight.Normal)
             val text = measurer.measure(axisName(p.signal), style)
             val o = at(i, big + 16.dp.toPx())
             drawText(text, topLeft = Offset((o.x - text.size.width / 2).coerceIn(0f, size.width - text.size.width), o.y - text.size.height / 2))
@@ -287,6 +298,7 @@ internal fun TwinPage(rows: List<Event>, prefs: SharedPreferences, demo: Boolean
 /** Day by day, how far you were from your twin (the Bio360 drift score), so you can see when it started. */
 @Composable
 internal fun DriftHistory(s: NormalSummary, rewind: () -> Unit) {
+    val pal = LocalFieldPalette.current
     val last = s.days.indexOfLast { it.values.isNotEmpty() }
     if (last < 0) return
     val from = (last - 20).coerceAtLeast(0)
@@ -307,23 +319,23 @@ internal fun DriftHistory(s: NormalSummary, rewind: () -> Unit) {
             fun y(v: Double) = (size.height - 16.dp.toPx()) * (1 - (v.coerceIn(0.0, top) / top)).toFloat()
             val gap = 3.dp.toPx(); val w = (size.width - gap * (scores.size - 1)) / scores.size
             listOf(WATCH_AT to "watch", DRIFT_AT to "drift").forEach { (t, label) ->
-                drawLine(Hairline, Offset(0f, y(t)), Offset(size.width, y(t)), 1.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
-                drawText(measurer, label, Offset(0f, y(t) - 14.dp.toPx()), style = TextStyle(color = Muted, fontSize = 10.sp))
+                drawLine(pal.track, Offset(0f, y(t)), Offset(size.width, y(t)), 1.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
+                drawText(measurer, label, Offset(0f, y(t) - 14.dp.toPx()), style = TextStyle(color = pal.muted, fontSize = 10.sp))
             }
             scores.forEachIndexed { i, v ->
                 val x = i * (w + gap)
-                if (v == null) { drawRect(Hairline, Offset(x, y(0.0) - 2.dp.toPx()), Size(w, 2.dp.toPx())); return@forEachIndexed }
-                val c = if (v >= DRIFT_AT) DriftC else if (v >= WATCH_AT) WatchC else SteadyC.copy(alpha = .55f)
+                if (v == null) { drawRect(pal.track, Offset(x, y(0.0) - 2.dp.toPx()), Size(w, 2.dp.toPx())); return@forEachIndexed }
+                val c = if (v >= DRIFT_AT) pal.drift else if (v >= WATCH_AT) pal.watch else pal.steady.copy(alpha = .55f)
                 val h = (y(0.0) - y(v)).coerceAtLeast(3.dp.toPx())
                 drawRoundRect(c, Offset(x, y(0.0) - h), Size(w, h), CornerRadius(3.dp.toPx()))
             }
-            drawText(measurer, days.first().format(fmt), Offset(0f, size.height - 13.dp.toPx()), style = TextStyle(color = Muted, fontSize = 10.sp))
-            val end = measurer.measure(days.last().format(fmt), TextStyle(color = Muted, fontSize = 10.sp))
+            drawText(measurer, days.first().format(fmt), Offset(0f, size.height - 13.dp.toPx()), style = TextStyle(color = pal.muted, fontSize = 10.sp))
+            val end = measurer.measure(days.last().format(fmt), TextStyle(color = pal.muted, fontSize = 10.sp))
             drawText(end, topLeft = Offset(size.width - end.size.width, size.height - 13.dp.toPx()))
         }
         Caption("Each bar is one day: how far it was from your normal, across all your signals.")
         if (off > 0) Text("▶  Replay those days", Modifier.clip(RoundedCornerShape(50)).background(Lilac).clickable { rewind() }.padding(horizontal = 16.dp, vertical = 8.dp),
-            color = Color(0xff211d2a), fontWeight = FontWeight.Bold)
+            color = FieldColors.OnAccent, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -363,7 +375,7 @@ internal fun GoalTipCard(s: NormalSummary) {
                 Text(showSignal(d.signal, v), Modifier.padding(start = 10.dp).width(72.dp), fontWeight = FontWeight.Bold)
             }
         }
-        Surface(shape = RoundedCornerShape(16.dp), color = Color(0xff2e2b3d)) {
+        Surface(shape = RoundedCornerShape(16.dp), color = FieldColors.AccentSoft) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Try this plan", color = Lilac, style = MaterialTheme.typography.labelLarge)
                 Text(ifThenFor(d.signal, !higherOnBest), fontSize = 17.sp)
@@ -375,6 +387,7 @@ internal fun GoalTipCard(s: NormalSummary) {
 
 @Composable
 internal fun BedtimeCard(s: NormalSummary) {
+    val pal = LocalFieldPalette.current
     val nights = s.days.takeLast(14).mapNotNull { it.values[Signal.BEDTIME] }
     val spread = bedtimeSpread(s.days) ?: return
     val mean = nights.average()
@@ -387,10 +400,10 @@ internal fun BedtimeCard(s: NormalSummary) {
         Canvas(Modifier.fillMaxWidth().height(36.dp)) {
             fun x(v: Double) = (size.width * (v - lo) / (hi - lo)).toFloat()
             val cy = size.height / 2
-            drawLine(Hairline, Offset(0f, cy), Offset(size.width, cy), 1.dp.toPx())
-            drawRoundRect(SleepColor.copy(alpha = .18f), Offset(x(mean - spread.coerceAtLeast(15.0)), cy - 12.dp.toPx()),
+            drawLine(pal.track, Offset(0f, cy), Offset(size.width, cy), 1.dp.toPx())
+            drawRoundRect(pal.sleep.copy(alpha = .18f), Offset(x(mean - spread.coerceAtLeast(15.0)), cy - 12.dp.toPx()),
                 Size(x(mean + spread.coerceAtLeast(15.0)) - x(mean - spread.coerceAtLeast(15.0)), 24.dp.toPx()), CornerRadius(8.dp.toPx()))
-            nights.forEach { drawCircle(SleepColor, 5.dp.toPx(), Offset(x(it), cy)) }
+            nights.forEach { drawCircle(pal.sleep, 5.dp.toPx(), Offset(x(it), cy)) }
         }
         Row(Modifier.fillMaxWidth()) { Caption(showSignal(Signal.BEDTIME, lo)); Spacer(Modifier.weight(1f)); Caption("usual " + showSignal(Signal.BEDTIME, mean)); Spacer(Modifier.weight(1f)); Caption(showSignal(Signal.BEDTIME, hi)) }
         Caption("Last ${nights.size} nights")
@@ -447,25 +460,33 @@ internal fun WeekOverview(s: NormalSummary, open: (String) -> Unit) {
         WeekStat(sig, label, v, normalBefore(s.days, from, sig)?.mean)
     }
     if (stats.isEmpty()) return
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-            Heading("This week"); Spacer(Modifier.weight(1f)); Caption("vs your usual")
-        }
+    Column(verticalArrangement = Arrangement.spacedBy(FieldSpace.m)) {
+        SectionHeader("This week", "vs your usual")
         stats.chunked(2).forEach { pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(FieldSpace.m)) {
                 pair.forEach { st ->
                     val target = when (st.signal) { Signal.SLEEP -> "Sleep"; Signal.STEPS -> "Steps"; else -> null }
+                    val tint = metricColor(st.signal)
+                    val week = (from..last).map { s.days[it].values[st.signal] }
                     val body: @Composable () -> Unit = {
-                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Caption(st.label)
-                            Text(showSignal(st.signal, st.value).let { if (st.signal == Signal.PHONE) spanText(st.value) else it }, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = colorFor(st.signal))
+                        Column(Modifier.fillMaxWidth().padding(FieldSpace.l), verticalArrangement = Arrangement.spacedBy(FieldSpace.s)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(8.dp).background(tint, CircleShape))
+                                Spacer(Modifier.width(FieldSpace.s))
+                                Text(st.label, style = FieldType.meta(), color = FieldColors.Muted, maxLines = 1)
+                            }
+                            Text(showSignal(st.signal, st.value).let { if (st.signal == Signal.PHONE) spanText(st.value) else it },
+                                style = if (LocalFieldPalette.current.light) FieldType.number().copy(fontSize = 32.sp, fontWeight = FontWeight.ExtraBold) else FieldType.number(),
+                                color = if (LocalFieldPalette.current.light) tint else FieldColors.Ink, maxLines = 1)
+                            MiniBars(week, tint, Modifier.fillMaxWidth().height(26.dp))
                             val (text, tone) = changeText(st)
-                            Text(text, Modifier.background(tone.copy(alpha = .16f), RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp), color = tone, style = MaterialTheme.typography.labelMedium)
+                            FieldPill(text, tone)
                         }
                     }
-                    val m = Modifier.weight(1f)
-                    if (target != null) Surface(onClick = { open(target) }, modifier = m, shape = RoundedCornerShape(20.dp), color = Panel) { body() }
-                    else Surface(modifier = m, shape = RoundedCornerShape(20.dp), color = Panel) { body() }
+                    val m = Modifier.weight(1f).fillMaxHeight().fieldCard()
+                    val said = changeText(st).first
+                    if (target != null) Surface(onClick = { open(target) }, modifier = m.semantics { contentDescription = "${st.label}: $said. Open details" }, shape = FieldShapes.Tile, color = FieldColors.Surface) { body() }
+                    else Surface(modifier = m, shape = FieldShapes.Tile, color = FieldColors.Surface) { body() }
                 }
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
@@ -474,7 +495,7 @@ internal fun WeekOverview(s: NormalSummary, open: (String) -> Unit) {
 }
 
 /** "▼ 1.1 h", "▲ 18%" or "about usual", coloured by whether the change is the worse direction for that signal. */
-private fun changeText(st: WeekStat): Pair<String, Color> {
+@Composable private fun changeText(st: WeekStat): Pair<String, Color> {
     val usual = st.usual ?: return "learning" to Muted
     val diff = st.value - usual
     val small = when (st.signal) { Signal.SLEEP -> kotlin.math.abs(diff) < 0.25; Signal.RESTING_HR -> kotlin.math.abs(diff) < 1.5; else -> kotlin.math.abs(diff) < usual * 0.07 }
@@ -520,27 +541,32 @@ internal fun ReplayHero(rows: List<Event>, shownDay: java.time.LocalDate, open: 
     val hearts = dayRows.filter { it.source == "heart" }.sortedBy { it.start }
     val places = dayRows.filter { it.source in setOf("location", "maps") }.map { it.title }.distinct().size
     val apps = dayRows.count { it.source == "app" }
-    Surface(onClick = open, shape = RoundedCornerShape(26.dp), color = Color(0xff1d1a2b),
-        modifier = Modifier.border(1.dp, Lilac.copy(alpha = .35f), RoundedCornerShape(26.dp)).semantics { contentDescription = "Replay your day" }) {
-        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val pal = LocalFieldPalette.current
+    val heroShape = RoundedCornerShape(28.dp)
+    val onHero = pal.onHero
+    val soft = onHero.copy(alpha = .78f)
+    Surface(onClick = open, shape = heroShape, color = Color.Transparent,
+        modifier = (if (pal.light) Modifier.shadow(18.dp, heroShape, ambientColor = Color(0x555b2cff), spotColor = Color(0x665b2cff))
+            else Modifier.border(1.dp, Lilac.copy(alpha = .35f), heroShape)).semantics { contentDescription = "Replay your day" }) {
+        Column(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.linearGradient(pal.hero), heroShape).padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("REPLAY", color = Lilac, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.weight(1f)); Caption(shownDay.format(java.time.format.DateTimeFormatter.ofPattern("EEE, d MMM")))
+                Text("REPLAY", color = if (pal.light) onHero else FieldColors.Lilac, style = FieldType.overline())
+                Spacer(Modifier.weight(1f)); Text(shownDay.format(java.time.format.DateTimeFormatter.ofPattern("EEE, d MMM")), style = FieldType.meta(), color = soft)
             }
-            Text("Watch your day back", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            Text("Places, phone, steps and heart rate together, minute by minute.", color = Muted)
+            Text("Watch your day back", style = FieldType.cardTitle().copy(fontSize = if (pal.light) 30.sp else 24.sp, lineHeight = if (pal.light) 34.sp else 30.sp, fontWeight = FontWeight.ExtraBold), color = onHero)
+            Text("Places, phone, steps and heart rate together, minute by minute.", style = FieldType.body(), color = soft)
             val span = (w.last - w.first).toFloat()
             Canvas(Modifier.fillMaxWidth().height(70.dp)) {
                 val track = size.height * .62f
                 val top = size.height - track
-                drawRoundRect(Hairline.copy(alpha = .6f), Offset(0f, top), Size(size.width, track), CornerRadius(8.dp.toPx()))
+                drawRoundRect(if (pal.light) Color.White.copy(alpha = .16f) else pal.track.copy(alpha = .6f), Offset(0f, top), Size(size.width, track), CornerRadius(8.dp.toPx()))
                 fun x(t: Long) = (size.width * ((t - w.first).coerceIn(0, w.last - w.first) / span))
                 dayRows.forEach { e ->
                     val color = when {
-                        e.source == "sleep" -> SleepColor
-                        e.source == "app" -> PhoneColor
-                        e.source == "steps" && e.value > 40 -> MoveColor
-                        e.source in setOf("location", "maps") && e.end > e.start -> MoveColor.copy(alpha = .6f)
+                        e.source == "sleep" -> pal.sleep
+                        e.source == "app" -> pal.phone
+                        e.source == "steps" && e.value > 40 -> pal.move
+                        e.source in setOf("location", "maps") && e.end > e.start -> pal.move.copy(alpha = .6f)
                         else -> null
                     } ?: return@forEach
                     val x0 = x(e.start); val x1 = maxOf(x(e.end), x0 + 2.dp.toPx())
@@ -549,21 +575,22 @@ internal fun ReplayHero(rows: List<Event>, shownDay: java.time.LocalDate, open: 
                 if (hearts.isNotEmpty()) {
                     val lo = hearts.minOf { it.value } - 5; val hi = hearts.maxOf { it.value } + 5
                     fun at(h: Event) = Offset(x(h.start), (size.height * .55f * (1 - (h.value - lo) / (hi - lo))).toFloat() + 2.dp.toPx())
-                    hearts.zipWithNext().forEach { (a, b) -> if (b.start - a.start <= 30 * MIN) drawLine(HeartColor, at(a), at(b), 1.8.dp.toPx()) }
-                    hearts.forEach { drawCircle(HeartColor, 2.5.dp.toPx(), at(it)) }
+                    hearts.zipWithNext().forEach { (a, b) -> if (b.start - a.start <= 30 * MIN) drawLine(pal.heart, at(a), at(b), 1.8.dp.toPx()) }
+                    hearts.forEach { drawCircle(pal.heart, 2.5.dp.toPx(), at(it)) }
                 }
             }
-            Row(Modifier.fillMaxWidth()) { listOf("4 am", "10 am", "4 pm", "10 pm", "4 am").forEachIndexed { i, t -> Caption(t); if (i < 4) Spacer(Modifier.weight(1f)) } }
+            Row(Modifier.fillMaxWidth()) { listOf("4 am", "10 am", "4 pm", "10 pm", "4 am").forEachIndexed { i, t -> Text(t, style = FieldType.meta(), color = soft); if (i < 4) Spacer(Modifier.weight(1f)) } }
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 listOf(SleepColor to "Sleep", PhoneColor to "Phone", MoveColor to "Moving", HeartColor to "Heart").forEach { (c, n) ->
-                    Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(8.dp).background(c, CircleShape)); Text(" $n", style = MaterialTheme.typography.labelMedium, color = Muted) }
+                    Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(8.dp).background(c, CircleShape)); Text(" $n", style = MaterialTheme.typography.labelMedium, color = soft) }
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("▶  Play your day", Modifier.background(Lilac, RoundedCornerShape(50)).padding(horizontal = 18.dp, vertical = 10.dp), color = Color(0xff211d2a), fontWeight = FontWeight.Bold)
-                Spacer(Modifier.width(12.dp))
-                Caption(listOfNotNull(if (apps > 0) "$apps app sessions" else null, if (places > 0) "$places places" else null, if (hearts.isNotEmpty()) "${hearts.size} heart readings" else null).joinToString(" · "))
+            Row(horizontalArrangement = Arrangement.spacedBy(FieldSpace.s)) {
+                listOfNotNull(if (apps > 0) "$apps app sessions" to PhoneColor else null, if (places > 0) "$places places" to MoveColor else null,
+                    if (hearts.isNotEmpty()) "${hearts.size} heart readings" to HeartColor else null).forEach { (t, col) -> FieldPill(t, if (pal.light) onHero else col) }
             }
+            if (pal.light) FieldPrimaryButton("Play your day", open, Modifier.fillMaxWidth(), play = true, container = Color.White, content = Color(0xff4b1fd6))
+            else FieldPrimaryButton("Play your day", open, Modifier.fillMaxWidth(), play = true)
         }
     }
 }
