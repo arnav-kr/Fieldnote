@@ -111,4 +111,48 @@ class GoalAndSampleTest {
         assertTrue(hb.series.dropLast(6).filter { it.normal != null }.count { !it.above } >= 8)
         assertTrue(s.report.signals.any { it.signal == Signal.RESTING_HR })
     }
+
+    @Test fun replayDayIsALoopAndMapsLinkStartsAndEndsAtHome() {
+        // Whatever day the demo runs, yesterday (the replay day) is the full loop, weekends included.
+        for (shift in 0L..6L) {
+            val rows = sampleHistory(now + shift * 24 * 60 * MIN, zone)
+            val day = LocalDate.of(2026, 12, 1).plusDays(shift)
+            val stops = if (shift == 0L) dayStops(rows, day) else {
+                // dayStops clips to the real clock, so later demo days are checked straight from the rows.
+                val from = day.atTime(4, 0).atZone(zone).toInstant().toEpochMilli(); val to = from + 24 * 60 * MIN
+                rows.filter { it.source == "location" && it.end > it.start && it.end >= from && it.start <= to }.sortedBy { it.start }
+                    .map { e -> e.detail.substringBefore(" ±").split(',').let { Triple(e.title, it[0].toDouble(), it[1].toDouble()) } }
+                    .fold(mutableListOf<Triple<String, Double, Double>>()) { a, x -> if (a.lastOrNull()?.first != x.first) a += x; a }
+            }
+            assertEquals(listOf("Home", "RIT College", "Third Wave", "Cult Gym", "Home"), stops.map { it.first })
+            val link = googleMapsRoute(stops)
+            val home = "${SamplePlaces.home.lat},${SamplePlaces.home.lon}"
+            assertTrue(link.contains("origin=$home") && link.contains("destination=$home"))
+        }
+        // The four places are not in a line: the loop encloses real area (shoelace, in degrees²).
+        val p = listOf(SamplePlaces.home, SamplePlaces.college, SamplePlaces.cafe, SamplePlaces.gym)
+        val area = kotlin.math.abs(p.indices.sumOf { i -> val a = p[i]; val b = p[(i + 1) % 4]; a.lon * b.lat - b.lon * a.lat }) / 2
+        assertTrue("area $area", area > 2.5e-5)
+    }
+
+    @Test fun sampleHeartRateIsThereEveryMinuteAndRealistic() {
+        val rows = sampleHistory(now, zone)
+        val hearts = rows.filter { it.source == "heart" }.map { it.start }.sorted()
+        val from = hearts.first()
+        var t = from; var i = 0
+        while (t < now - 10 * MIN) {
+            while (i + 1 < hearts.size && hearts[i + 1] <= t) i++
+            val gap = minOf(kotlin.math.abs(hearts[i] - t), hearts.getOrNull(i + 1)?.let { it - t } ?: Long.MAX_VALUE)
+            assertTrue("no reading near $gap ${java.time.Instant.ofEpochMilli(t).atZone(zone)}", gap <= 5 * MIN)
+            t += MIN
+        }
+        // Ranges by what's happening: asleep, in class, at the gym.
+        fun bpmAt(place: String) = rows.filter { it.source == "location" && it.title == place && it.end > it.start }.flatMap { s -> rows.filter { it.source == "heart" && it.start > s.start && it.start < s.end }.map { it.value } }
+        val rit = bpmAt("RIT College"); val gym = bpmAt("Cult Gym")
+        val asleep = rows.filter { it.source == "sleep" }.flatMap { s -> rows.filter { it.source == "heart" && it.start in s.start until s.end }.map { it.value } }
+        println("BPM rit ${rit.min()}-${rit.max()} gym ${gym.average()} sleep ${asleep.average()} ${asleep.min()}-${asleep.max()}")
+        assertTrue(rit.all { it in 68.0..92.0 })
+        assertTrue(gym.average() in 120.0..150.0)
+        assertTrue(asleep.average() in 52.0..64.0)
+    }
 }

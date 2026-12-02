@@ -70,8 +70,10 @@ internal fun replayData(rows:List<Event>,day:LocalDate):Pair<JSONArray,JSONArray
     var fixIndex=0
     val hearts=events.filter{it.source=="heart"}
     var heartIndex=0
-    chapters.forEach { (minute,batch)->
+    val chapterTimes=chapters.values.map{b->b.maxOf{it.start}}
+    chapters.entries.forEachIndexed { chapterIndex,(minute,batch)->
         val time=batch.maxOf {it.start}
+        val until=chapterTimes.getOrNull(chapterIndex+1)?:time
         for(e in batch){
             latest[e.source]=e
             if(e.source=="maps"||e.source=="location")latestLocation=e
@@ -81,7 +83,11 @@ internal fun replayData(rows:List<Event>,day:LocalDate):Pair<JSONArray,JSONArray
         val location=latestLocation
         val activity=listOfNotNull(latest["app"],latest["google"]).filter{time in it.start..max(it.end,it.start+MIN)}.maxByOrNull{it.start}
         while(heartIndex<hearts.size && hearts[heartIndex].start<=time)heartIndex++
-        val pulse=hearts.getOrNull(heartIndex-1)?.takeIf{time-it.start<=10*MIN}
+        // The nearest reading within 10 minutes either side, so a moment between two readings still has a pulse.
+        // A chapter stays on screen until the next one, so it shows the typical (median) reading of that stretch: a
+        // night reads as resting, a gym session as the workout. Otherwise the nearest reading within 10 minutes.
+        val during=hearts.subList(heartIndex,hearts.size).takeWhile{it.start<until}.map{it.value}.sorted()
+        val pulse=if(during.size>=3) during[during.size/2] else listOfNotNull(hearts.getOrNull(heartIndex-1),hearts.getOrNull(heartIndex)).filter{kotlin.math.abs(it.start-time)<=10*MIN}.minByOrNull{kotlin.math.abs(it.start-time)}?.value
         while(stepIndex<stepRecords.size && stepRecords[stepIndex].end<=time)stepTotal+=stepRecords[stepIndex++].value
         val moving=setOf("Journey","In motion","Route point")
         val nextStay=if(location?.title in moving) events.firstOrNull{it.source=="location" && it.start>time && it.title !in moving && it.title !in setOf("Location fix","Maps visit")}?.title else null
@@ -104,8 +110,8 @@ internal fun replayData(rows:List<Event>,day:LocalDate):Pair<JSONArray,JSONArray
                     else->momentLabel(e)}
             }.orEmpty())
             .put(label).put(when(location?.title){"Route point"->"Moving";"In motion"->if(location.value in 0.8..2.1)"Walking" else "Moving";else->""}).put(latest["orientation"]?.takeIf {time-it.start in 0..5*MIN}?.title.orEmpty())
-            .put(activity?.let(::momentLabel)?:"No phone reading").put(activity?.let {observationSource(it.source)}.orEmpty())
-            .put(pulse?.value?.roundToInt()?:JSONObject.NULL)
+            .put(activity?.let(::momentLabel)?:if(batch.any{it.source=="sleep"}||latest["sleep"]?.let{time in it.start..it.end}==true)"Phone down · asleep" else "Phone idle").put(activity?.let {observationSource(it.source)}?:"Not in use")
+            .put(pulse?.roundToInt()?:JSONObject.NULL)
             .put(fix?.let { 180+(it.third-(minLon+maxLon)/2)*lonScale*scale }?:JSONObject.NULL)
             .put(fix?.let { 120-(it.second-(minLat+maxLat)/2)*scale }?:JSONObject.NULL)
         timeline.put(row);steps.put(if(stepIndex==0)JSONObject.NULL else stepTotal.roundToInt())
