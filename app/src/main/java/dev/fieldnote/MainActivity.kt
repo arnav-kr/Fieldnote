@@ -98,7 +98,7 @@ fun FieldTheme(content: @Composable () -> Unit) {
     val pal = if (dark) DarkPalette else LightPalette
     val scheme = fieldColorScheme(pal)
     // Status and navigation bar icons: light icons on the dark theme, dark icons on the light one.
-    val activity = androidx.compose.ui.platform.LocalContext.current as? androidx.activity.ComponentActivity
+    val activity = androidx.activity.compose.LocalActivity.current as? androidx.activity.ComponentActivity
     LaunchedEffect(activity, dark) {
         activity ?: return@LaunchedEffect
         val clear = android.graphics.Color.TRANSPARENT

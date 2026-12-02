@@ -70,7 +70,6 @@ class ScreenShots {
             val i = chips.fetchSemanticsNodes().indexOfFirst { it.boundsInRoot.top > 0f && it.boundsInRoot.bottom < h - 200f }
             chips[i].performClick()
             settle(2000)
-            rule.onAllNodes(isRoot()).fetchSemanticsNodes().indices.forEach { r -> File(out, "dbg-$t-root$r.png").outputStream().use { rule.onAllNodes(isRoot())[r].captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) } }
             shot("$t-science"); back(); settle(1200)
         }
         step("momo") { tab("Momo"); shot("$t-momo") }
