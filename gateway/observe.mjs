@@ -9,6 +9,11 @@ import { gatewayHandler, permits } from './server.mjs';
 import { createMetrics, instrument, deviceKey } from './metrics.mjs';
 
 const dashboardHtml = readFileSync(new URL('./dashboard.html', import.meta.url));
+// The app's own font (DM Sans, from app/src/main/res/font) and Momo (from res/drawable/momo.xml), served locally.
+const assets = {
+  '/assets/dm_sans.ttf': ['font/ttf', readFileSync(new URL('./assets/dm_sans.ttf', import.meta.url))],
+  '/assets/momo.svg': ['image/svg+xml', readFileSync(new URL('./assets/momo.svg', import.meta.url))],
+};
 const ACTION = /^[A-Za-z0-9._:/ -]{1,60}$/;
 const DEVICE = /^[A-Za-z0-9._-]{4,64}$/;
 
@@ -44,6 +49,7 @@ export function observability({ config, authorize, metrics = createMetrics(), in
     const path = String(req.url).split('?')[0];
     try {
       if (req.method === 'GET' && (path === '/' || path === '/dashboard')) return send(res, 200, 'text/html; charset=utf-8', dashboardHtml);
+      if (req.method === 'GET' && assets[path]) return send(res, 200, assets[path][0], assets[path][1], { 'Cache-Control': 'public, max-age=86400' });
       if (req.method === 'GET' && path === '/metrics') return send(res, 200, 'text/plain; version=0.0.4', metrics.prometheus());
       if (req.method === 'GET' && path === '/api/stats') return json(res, 200, metrics.snapshot());
       if (req.method === 'GET' && path === '/api/stream') {
