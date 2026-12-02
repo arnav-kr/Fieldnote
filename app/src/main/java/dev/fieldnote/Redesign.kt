@@ -519,7 +519,11 @@ internal fun replayDay(rows: List<Event>, today: java.time.LocalDate, zone: java
 
 @Composable
 internal fun replayDay(rows: List<Event>, demo: Boolean): java.time.LocalDate =
-    remember(rows, demo) { replayDay(rows, if (demo && rows.isNotEmpty()) date(rows.maxOf { it.end }) else java.time.LocalDate.now()) }
+    remember(rows, demo) {
+        // Sample mode replays yesterday: a whole day, home → college → gym → home, whatever time the demo runs.
+        if (demo && rows.isNotEmpty()) dayOf(System.currentTimeMillis(), java.time.ZoneId.systemDefault()).minusDays(1)
+        else replayDay(rows, java.time.LocalDate.now())
+    }
 
 /** Heart rate during apps, matched off the UI thread: it walks every heart, step and app record of the month. */
 @Composable

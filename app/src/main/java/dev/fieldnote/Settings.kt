@@ -83,8 +83,8 @@ fun ConnectionsScreen(
         }
     }
     fun save() {
+        p.saveGoal(goal)
         p.edit()
-            .putString("goal", goal.trim())
             .putInt("minutes", minutes.toIntOrNull()?.coerceIn(1, 180) ?: 25)
             .apply()
     }

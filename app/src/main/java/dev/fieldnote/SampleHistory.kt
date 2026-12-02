@@ -1,34 +1,132 @@
 package dev.fieldnote
 
+import java.time.DayOfWeek
+import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Random
+import kotlin.math.roundToInt
 
-/** Sample mode feeds the same screens as the journal and never writes these records to it. */
-internal fun sampleHistory(now:Long):List<Event>{
-    val today=date(now)
-    val zone=ZoneId.systemDefault()
-    val records=mutableListOf<Event>()
-    for(offset in 21 downTo 1){
-        val day=today.minusDays(offset.toLong())
-        val start=day.atStartOfDay(zone).toInstant().toEpochMilli()
-        val busy=offset%3!=0
-        val sleep=if(busy)389 else 456
-        records+=Event("sleep",start+7*60*MIN-sleep*MIN,start+7*60*MIN,"Sleep")
-        records+=Event("steps",start+8*60*MIN,start+18*60*MIN,"Steps",if(busy)4200.0 else 7800.0)
-        val duration=if(busy)72 else 31
-        records+=Event("app",start+20*60*MIN,start+(20*60+duration)*MIN,"Video")
-        repeat(if(busy)46 else 28){ i->
-            val time=start+(8*60+i*12)*MIN
-            records+=Event("pickup",time,time,"Phone unlocked",1.0)
-        }
+/** Real places around Ramaiah Institute of Technology, Bangalore, used by sample mode. */
+internal data class SamplePlace(val name: String, val lat: Double, val lon: Double)
+
+internal object SamplePlaces {
+    val home = SamplePlace("Home", 13.0285, 77.5520)                // Yeshwanthpur, near the railway station road
+    val college = SamplePlace("RIT College", 13.0306, 77.5649)       // Ramaiah Institute of Technology, MSR Nagar
+    val cafe = SamplePlace("Third Wave Coffee", 13.0338, 77.5694)    // New BEL Road
+    val gym = SamplePlace("Cult Gym", 13.0352, 77.5745)              // New BEL Road, Sanjaynagar side
+    val all = listOf(home, college, cafe, gym)
+    /** Corners along the roads between places, so routes bend like streets instead of crossing blocks. */
+    val roads: Map<Pair<String, String>, List<Pair<Double, Double>>> = mapOf(
+        (home.name to college.name) to listOf(13.0262 to 77.5545, 13.0270 to 77.5600, 13.0295 to 77.5630),
+        (college.name to cafe.name) to listOf(13.0318 to 77.5662, 13.0331 to 77.5680),
+        (college.name to gym.name) to listOf(13.0318 to 77.5662, 13.0333 to 77.5690, 13.0344 to 77.5719),
+        (gym.name to home.name) to listOf(13.0331 to 77.5741, 13.0318 to 77.5700, 13.0290 to 77.5660, 13.0270 to 77.5600, 13.0262 to 77.5545),
+        (home.name to cafe.name) to listOf(13.0262 to 77.5545, 13.0270 to 77.5600, 13.0318 to 77.5662),
+        (cafe.name to gym.name) to listOf(13.0344 to 77.5719),
+    )
+    fun route(from: SamplePlace, to: SamplePlace): List<Pair<Double, Double>> {
+        val mid = roads[from.name to to.name] ?: roads[to.name to from.name]?.reversed() ?: emptyList()
+        return listOf(from.lat to from.lon) + mid + listOf(to.lat to to.lon)
     }
-    // A short journey ending now gives the replay review real, synchronized sample records.
-    val route=listOf(12.9710 to 77.5950,12.9714 to 77.5953,12.9717 to 77.5959,12.9720 to 77.5964)
-    route.forEachIndexed {i,(lat,lon)->
-        val time=now-(12-3*i)*MIN
-        records+=Event("location",time,time,if(i==0)"Home" else if(i==3)"Market" else "In motion",detail="$lat,$lon ±12 m")
-        records+=Event("heart",time,time,"Heart rate",(76+i*5).toDouble())
-        records+=Event("steps",time-MIN,time,"Steps",145.0)
-    }
-    records+=Event("app",now-12*MIN,now-3*MIN,"Maps")
-    return (records.mapIndexed { i,e->e.copy(id=-100L-i,seen=e.end) }+fixture(now)).sortedBy {it.start}
 }
+
+/** A point [f] (0..1) of the way along a polyline, by distance. */
+internal fun alongRoute(points: List<Pair<Double, Double>>, f: Double): Pair<Double, Double> {
+    val legs = points.zipWithNext { a, b -> Math.hypot(a.first - b.first, a.second - b.second) }
+    var left = legs.sum() * f.coerceIn(0.0, 1.0)
+    for ((i, len) in legs.withIndex()) {
+        if (left <= len || i == legs.lastIndex) {
+            val t = if (len == 0.0) 0.0 else (left / len).coerceIn(0.0, 1.0)
+            val (a, b) = points[i] to points[i + 1]
+            return (a.first + (b.first - a.first) * t) to (a.second + (b.second - a.second) * t)
+        }
+        left -= len
+    }
+    return points.last()
+}
+
+/**
+ * Sample mode: three weeks of a believable student's life near RIT, Bangalore. Weekdays are home, commute, classes,
+ * lunch at a cafe, the gym on most evenings and home. Weekends are slower. Gym days come with more steps and longer
+ * sleep, and late video nights with shorter sleep and more phone pickups the next day, so Discover has real patterns
+ * to find. Deterministic per date. Feeds the same screens as the journal and is never written to it.
+ */
+internal fun sampleHistory(now: Long, zone: ZoneId = ZoneId.systemDefault()): List<Event> {
+    val today = localDay(now, zone)
+    val records = mutableListOf<Event>()
+    var lateNight = false
+    for (offset in 21 downTo 0) {
+        val day = today.minusDays(offset.toLong())
+        val r = Random(day.toEpochDay() * 7919)
+        val dayStart = day.atStartOfDay(zone).toInstant().toEpochMilli()
+        fun at(hour: Double) = dayStart + (hour * 60 * MIN).toLong()
+        val weekend = day.dayOfWeek == DayOfWeek.SATURDAY || day.dayOfWeek == DayOfWeek.SUNDAY
+        val gymDay = day.dayOfWeek in setOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY, DayOfWeek.SATURDAY) && r.nextInt(6) != 0
+        val day0 = mutableListOf<Event>()
+
+        // Last night's sleep: a late video night means a later bedtime and a shorter night.
+        val bed = (if (lateNight) 0.9 else -0.45) + r.nextGaussian() * 0.25           // hours after midnight
+        val wake = (if (weekend) 8.2 else 6.75) + r.nextGaussian() * 0.2
+        day0 += Event("sleep", at(bed), at(wake), "Sleep", 0.0, "Sample watch")
+        listOf(0.3, 0.55, 0.8).forEach { f -> day0 += Event("heart", at(bed + (wake - bed) * f), at(bed + (wake - bed) * f), "Heart rate", 54.0 + r.nextInt(6), "Sample watch") }
+
+        // The day's plan: stays at places joined by trips.
+        data class Stay(val place: SamplePlace, val from: Double, val to: Double)
+        val h = SamplePlaces.home; val c = SamplePlaces.college; val cafe = SamplePlaces.cafe; val g = SamplePlaces.gym
+        val leave = wake + 1.35 + r.nextGaussian() * 0.1
+        val stays = if (!weekend) buildList {
+            add(Stay(h, 0.0, leave)); add(Stay(c, leave + 0.5, 13.0)); add(Stay(cafe, 13.15, 13.85))
+            if (gymDay) { add(Stay(c, 14.0, 16.4)); add(Stay(g, 16.75, 18.1)); add(Stay(h, 18.6, 24.0)) }
+            else { add(Stay(c, 14.0, 17.1)); add(Stay(h, 17.65, 24.0)) }
+        } else buildList {
+            add(Stay(h, 0.0, 11.0)); add(Stay(cafe, 11.4, 13.1))
+            if (gymDay) { add(Stay(g, 13.4, 14.6)); add(Stay(h, 15.1, 24.0)) } else add(Stay(h, 13.5, 24.0))
+        }
+        stays.forEach { s -> day0 += Event("location", at(s.from), at(s.to), s.place.name, 0.0, "${s.place.lat},${s.place.lon} ±10 m") }
+        // Trips: a fix every 3 minutes along the roads. Short hops are walked; longer ones are by auto.
+        stays.zipWithNext().forEach { (a, b) ->
+            val route = SamplePlaces.route(a.place, b.place)
+            val minutes = ((b.from - a.to) * 60).roundToInt().coerceAtLeast(6)
+            val walked = minutes <= 12
+            val count = (minutes / 3).coerceAtLeast(2)
+            for (i in 0 until count) {
+                val (lat, lon) = alongRoute(route, i.toDouble() / count)
+                val t = at(a.to) + i * minutes * MIN / count
+                day0 += Event("location", t, t, if (walked) "In motion" else "Route point", if (walked) 1.4 else 6.0, "%.5f,%.5f ±8 m".format(lat, lon))
+                day0 += Event("heart", t, t, "Heart rate", (if (walked) 96.0 else 82.0) + r.nextInt(8), "Sample watch")
+            }
+            day0 += Event("steps", at(a.to), at(b.from), "Steps", (if (walked) 105.0 else 28.0) * minutes + r.nextInt(120), "Sample watch")
+            if (!walked && r.nextBoolean()) day0 += Event("app", at(a.to) + 2 * MIN, at(b.from) - 2 * MIN, "Spotify")
+        }
+        // Steps and heart rate while at each place; the gym is the big one.
+        stays.forEach { s ->
+            val perHour = when (s.place) { g -> 2600.0; c -> 520.0; cafe -> 300.0; else -> 260.0 }
+            var t = s.from
+            while (t < s.to - 0.05) {
+                val step = minOf(1.0, s.to - t)
+                day0 += Event("steps", at(t), at(t + step), "Steps", (perHour * step * (0.8 + r.nextDouble() * 0.4)).roundToInt().toDouble(), "Sample watch")
+                val bpm = when (s.place) { g -> 128.0 + r.nextInt(22); c -> 74.0 + r.nextInt(8); cafe -> 76.0 + r.nextInt(6); else -> 68.0 + r.nextInt(8) }
+                day0 += Event("heart", at(t + step / 2), at(t + step / 2), "Heart rate", bpm, "Sample watch")
+                t += step
+            }
+            if (s.place == g) day0 += Event("app", at(s.from) + 3 * MIN, at(s.to) - 5 * MIN, "Spotify")
+        }
+        // Phone: morning check, a few class-time looks, lunch scroll, evening videos.
+        lateNight = r.nextInt(10) < (if (weekend) 5 else 3)
+        val evening = stays.last().from
+        fun app(name: String, from: Double, minutes: Int) { day0 += Event("app", at(from), at(from) + minutes * MIN, name) }
+        app("WhatsApp", wake + 0.1, 5 + r.nextInt(5)); app("Instagram", wake + 0.6, 8 + r.nextInt(10))
+        if (!weekend) { app("Google Classroom", 10.1, 4 + r.nextInt(4)); app("WhatsApp", 11.5, 3 + r.nextInt(4)) }
+        app("Instagram", if (weekend) 12.0 else 13.3, 10 + r.nextInt(12))
+        app("WhatsApp", evening + 0.3, 6 + r.nextInt(6))
+        app("YouTube", 21.0 + r.nextDouble() * 0.5, if (lateNight) 75 + r.nextInt(30) else 25 + r.nextInt(20))
+        if (lateNight) app("Instagram", 22.9, 20 + r.nextInt(15))
+        if (r.nextInt(3) == 0) app("BGMI", 19.6, 25 + r.nextInt(20))
+        val pickups = (if (lateNight) 58 else 34) + r.nextInt(10) + (if (gymDay) -4 else 4)
+        repeat(pickups) { i -> val t = at(wake + (23.2 - wake) * (i + r.nextDouble()) / pickups); day0 += Event("pickup", t, t, "Phone unlocked", 1.0) }
+        records += day0.filter { it.end <= now }
+    }
+    return records.mapIndexed { i, e -> e.copy(id = -100L - i, seen = e.end) }.sortedBy { it.start }
+}
+
+private fun localDay(now: Long, zone: ZoneId): LocalDate = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()

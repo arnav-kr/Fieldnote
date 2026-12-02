@@ -2,3 +2,5 @@
 .scene{overflow:hidden;background:#202329}.scene .map-label text{fill:#c4c6cb;font:11px DM,system-ui,sans-serif}.device-strip{display:flex;align-items:center;gap:12px;padding:12px 16px;background:#292930}.scene .device-strip svg{width:24px;height:24px;color:#c4b6ea}.device-strip small,.device-strip strong{display:block}.device-strip .activity{margin-left:auto;color:#d7d4de;font-size:14px}
 
 .scene{position:relative}.scene-status{position:absolute;top:12px;left:12px;background:#242428;color:#ddd8e6;padding:5px 10px;border-radius:12px;font-size:12px}.scene-status[hidden]{display:none}
+
+.maps{display:block;margin:12px 0 0;padding:12px 16px;border-radius:15px;background:#222225;color:#f7f6f3;text-decoration:none;font-weight:600;text-align:center}

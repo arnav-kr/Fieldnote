@@ -270,15 +270,19 @@ private val shortDate=DateTimeFormatter.ofPattern("MMM d")
             }
             "Your goal"->{
                 Text("Choose what you’d like Momo to look for.",color=Muted)
-                val options=listOf("Make more room for focus","Understand my tired days","Find time to move")
-                var custom by rememberSaveable {mutableStateOf(false)}
-                var draft by rememberSaveable {mutableStateOf(if(goal in options)"" else goal)}
-                fun commit(value:String){goal=value;prefs.edit().putString("goal",value).apply();section="You"}
+                val options=presetGoals
+                var draft by rememberSaveable {mutableStateOf(prefs.customGoal())}
+                var custom by rememberSaveable {mutableStateOf(isCustomGoal(goal))}
+                fun commit(value:String){goal=value.trim();prefs.saveGoal(goal);section="You"}
                 Column(Modifier.background(Panel,RoundedCornerShape(22.dp))){
                     options.forEach {option->SettingRow(option,if(goal==option)"Selected" else ""){commit(option)};HorizontalDivider()}
-                    SettingRow("In my own words"){custom=true}
+                    SettingRow("In my own words",if(isCustomGoal(goal))"Selected" else ""){custom=true}
                 }
-                if(custom){FieldInput("Your goal",draft){draft=it};FieldAction("Save goal",{commit(draft.trim())},enabled=draft.isNotBlank())}
+                if(custom){
+                    FieldInput("Your goal, e.g. Sleep before midnight",draft){draft=it.take(80)}
+                    Caption("It becomes your active goal and appears on Discover next to Focus, Sleep and Move.")
+                    FieldAction("Save goal",{commit(draft)},enabled=draft.isNotBlank())
+                }
             }
             "Theme"->ThemePicker()
             else->{

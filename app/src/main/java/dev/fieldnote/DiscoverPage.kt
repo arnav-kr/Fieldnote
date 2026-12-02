@@ -5,6 +5,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -63,22 +65,28 @@ private fun rememberDiscover(rows: List<Event>, goal: Goal, demo: Boolean): Disc
 @Composable
 internal fun DiscoverBody(rows: List<Event>, prefs: SharedPreferences, demo: Boolean, reports: org.json.JSONArray) {
     var goalText by remember { mutableStateOf(prefs.getString("goal", "").orEmpty()) }
+    val custom = remember(goalText) { prefs.customGoal() }
     val goal = goalOf(goalText)
+    val chips = goalChips(custom)
+    // The selected chip: the exact goal text, or the preset with the same meaning for older saved goals.
+    val selected = chips.firstOrNull { it.second == goalText.trim() }?.second
+        ?: chips.take(3).firstOrNull { goalOf(it.second) == goal }?.second
     Text("Discover", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-    Text("What goes with your better days, found in your own data.", color = Muted)
-    // Goal chips instead of a dropdown: one tap to switch.
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(Goal.FOCUS to "Make more room for focus", Goal.SLEEP to "Understand my tired days", Goal.MOVE to "Find time to move").forEach { (g, text) ->
-            val on = g == goal
-            Text(when (g) { Goal.FOCUS -> "Focus"; Goal.SLEEP -> "Sleep"; Goal.MOVE -> "Move" },
-                Modifier.clip(RoundedCornerShape(50)).background(if (on) Lilac else Panel).clickable { goalText = text; prefs.edit().putString("goal", text).apply() }
-                    .padding(horizontal = 18.dp, vertical = 9.dp),
-                color = if (on) FieldColors.OnAccent else Ink, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
+    Text(if (isCustomGoal(goalText)) "What goes with your better days for “${goalText.trim()}”." else "What goes with your better days, found in your own data.", color = Muted)
+    // Goal chips instead of a dropdown: one tap to switch. The person's own goal is the fourth chip.
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        chips.forEach { (label, text) ->
+            val on = text == selected
+            Text(label,
+                Modifier.clip(RoundedCornerShape(50)).background(if (on) Lilac else Panel).clickable { goalText = text; prefs.saveGoal(text) }
+                    .heightIn(min = 40.dp).padding(horizontal = 18.dp, vertical = 9.dp),
+                color = if (on) FieldColors.OnAccent else Ink, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
         }
     }
+    if (isCustomGoal(goalText)) Caption(customGoalNote(goalText))
     val d = rememberDiscover(rows, goal, demo)
     if (d == null) { Caption("Looking through your days…"); return }
-    GoalHeader(d)
+    GoalHeader(d, goalText)
     if (d.levers.isNotEmpty()) LeverChart(d)
     PlanCard(d, prefs)
     val cards = buildList<@Composable () -> Unit> {
@@ -93,7 +101,7 @@ internal fun DiscoverBody(rows: List<Event>, prefs: SharedPreferences, demo: Boo
 }
 
 @Composable
-private fun GoalHeader(d: DiscoverData) {
+private fun GoalHeader(d: DiscoverData, goalText: String = "") {
     val week = d.week ?: return
     val (big, unit) = when (d.goal) {
         Goal.FOCUS -> "${week.roundToInt()}" to "unlocks a day"
@@ -102,7 +110,7 @@ private fun GoalHeader(d: DiscoverData) {
     }
     Surface(shape = RoundedCornerShape(22.dp), color = Panel) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Caption("Your goal this week")
+            Caption(if (isCustomGoal(goalText)) "Your goal: ${shortGoal(goalText.trim())}" else "Your goal this week")
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(big, fontSize = 40.sp, fontWeight = FontWeight.Bold, color = Lilac)
                 Text("  $unit", Modifier.padding(bottom = 8.dp), color = Muted)

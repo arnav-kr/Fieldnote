@@ -201,3 +201,24 @@ fun discoverSampleEvents(lastDay: LocalDate, zone: ZoneId, days: Int = 28, seed:
     }
     return out.mapIndexed { i, e -> e.copy(id = -70_000L - i, seen = e.end) }.sortedBy { it.start }
 }
+
+/** The three built-in goals, as written in setup and on the You page. */
+val presetGoals = listOf("Make more room for focus", "Understand my tired days", "Find time to move")
+
+/** A goal the person wrote themselves (blank or a preset is not custom). */
+fun isCustomGoal(text: String) = text.isNotBlank() && text.trim() !in presetGoals
+
+/** Discover's goal chips: Focus, Sleep, Move, then the person's own goal if they wrote one. Pairs of label and goal text. */
+fun goalChips(custom: String): List<Pair<String, String>> =
+    listOf("Focus" to presetGoals[0], "Sleep" to presetGoals[1], "Move" to presetGoals[2]) +
+        (if (isCustomGoal(custom)) listOf(shortGoal(custom.trim()) to custom.trim()) else emptyList())
+
+/** A chip-sized version of a written goal. */
+fun shortGoal(text: String) = if (text.length <= 22) text else text.take(21).trimEnd() + "…"
+
+/** What Discover says it measures for a written goal. */
+fun customGoalNote(text: String): String = when (goalOf(text)) {
+    Goal.SLEEP -> "Momo follows this through your sleep and tired days."
+    Goal.MOVE -> "Momo follows this through your steps and active days."
+    Goal.FOCUS -> "Momo follows this through phone unlocks and calm hours."
+}

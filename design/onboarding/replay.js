@@ -23,9 +23,11 @@ function replay(){
    const label=svgNode('text',{x:0,y:24,'text-anchor':'middle'});label.textContent=row[1];g.append(label);get('.places').append(g)
  });
  const setPlay=on=>{play.innerHTML=on?'❚❚':'▶';play.setAttribute('aria-label',on?'Pause replay':'Play replay');host.classList.toggle('playing',on)};
+ let lastChapter='';
  episodes.forEach((e,i)=>{
+   const key=e[2]+'|'+e[1];if(key===lastChapter)return;lastChapter=key; // one chapter per stretch, not per reading
    const mark=document.createElement('i');mark.style.left=((e[0]-first)/Math.max(1,last-first)*100)+'%';get('.marks').append(mark);
-   const b=document.createElement('button');const label=document.createElement('small');label.textContent=clock(e[0]);b.append(label,document.createTextNode(e[2]));b.onclick=()=>{range.value=e[0];frame()};chapters.append(b)
+   const b=document.createElement('button');b.dataset.index=i;const label=document.createElement('small');label.textContent=clock(e[0]);b.append(label,document.createTextNode(e[2]));b.onclick=()=>{range.value=e[0];frame()};chapters.append(b)
  });
  function stop(){clearInterval(timer);timer=0;setPlay(false)}
  function frame(){const m=Number(range.value),i=episodes.findLastIndex(e=>e[0]<=m),[start,place,chapter,pose,orientation,app,activity,hr,x,y]=episodes[i],next=episodes[i+1],walk=pose==='Walking',t=walk&&next?(m-start)/(next[0]-start):0,route=segments[i], length=route.getTotalLength();
@@ -39,13 +41,15 @@ function replay(){
  get('.person').setAttribute('transform','translate('+point.x+' '+point.y+') scale('+(next && next[8]!=null && next[8]<x?-1:1)+' 1)');
  get('.legs').setAttribute('d',upright?'M-2 -13 Q-4 -6 '+(-2-stride)+' 0 M3 -13 Q5 -7 '+(4+stride)+' 0':'M-2 -13 L5 -10 L4 0 M3 -13 L10 -10 L9 -2');
  get('.handset').setAttribute('transform',orientation==='Landscape'?'rotate(70 12 -23)':'');
- get('.handset').style.visibility=(app==='Screen off'||app==='No phone reading'||orientation==='Flat')?'hidden':'visible';get('.app').textContent=app;get('.activity').textContent=activity;get('.replay-info h2').textContent=[...new Set([chapter,place].filter(Boolean))].join(' · ');get('.replay-info p').textContent=[pose,orientation?'Phone '+orientation.toLowerCase():''].filter(Boolean).join(' · ');get('.hr').textContent=hr?hr+' bpm':'—';get('.steps').textContent=steps[i]==null?'—':steps[i].toLocaleString();get('.heart').style.animationPlayState=hr?'running':'paused';host.style.setProperty('--beat',(hr?60/hr:1)+'s');get('.rail').style.setProperty('--played',(m-first)/Math.max(1,last-first)*100+'%');get('output').textContent=clock(m);range.setAttribute('aria-valuetext',clock(m));[...chapters.children].forEach((b,n)=>b.setAttribute('aria-pressed',String(n===i)))}
+ get('.handset').style.visibility=(app==='Screen off'||app==='No phone reading'||orientation==='Flat')?'hidden':'visible';get('.app').textContent=app;get('.activity').textContent=activity;get('.replay-info h2').textContent=[...new Set([chapter,place].filter(Boolean))].join(' · ');get('.replay-info p').textContent=[pose,orientation?'Phone '+orientation.toLowerCase():''].filter(Boolean).join(' · ');get('.hr').textContent=hr?hr+' bpm':'—';get('.steps').textContent=steps[i]==null?'—':steps[i].toLocaleString();get('.heart').style.animationPlayState=hr?'running':'paused';host.style.setProperty('--beat',(hr?60/hr:1)+'s');get('.rail').style.setProperty('--played',(m-first)/Math.max(1,last-first)*100+'%');get('output').textContent=clock(m);range.setAttribute('aria-valuetext',clock(m));const shown=[...chapters.children],active=shown.filter(b=>Number(b.dataset.index)<=i).pop();shown.forEach(b=>b.setAttribute('aria-pressed',String(b===active)))}
  const originalTitles=episodes.map(e=>e[2]);
- window.nameChapters=names=>{episodes.forEach((e,i)=>{e[2]=names[originalTitles[i]]||originalTitles[i];chapters.children[i].lastChild.textContent=e[2]});frame()};
+ window.nameChapters=names=>{episodes.forEach((e,i)=>{e[2]=names[originalTitles[i]]||originalTitles[i]});[...chapters.children].forEach(b=>{b.lastChild.textContent=episodes[Number(b.dataset.index)][2]});frame()};
  range.oninput=frame;
  range.onpointerup=()=>{const nearest=episodes.reduce((a,b)=>Math.abs(a[0]-range.value)<Math.abs(b[0]-range.value)?a:b);if(Math.abs(nearest[0]-range.value)<=7){range.value=nearest[0];frame()}};
  if(document.referrer.includes('/onboarding/index.html'))get('header a').onclick=e=>{e.preventDefault();history.back()};
- play.onclick=()=>{if(timer){stop();return}if(range.value===range.max)range.value=range.min;frame();setPlay(true);timer=setInterval(()=>{range.value=Math.min(Number(range.max),Number(range.value)+Math.max(1,last-first)/2000);frame();if(range.value===range.max)stop()},20)};window.addEventListener('pagehide',stop);if(location.hash==='#commute')range.value=530;stop();frame()
+ play.onclick=()=>{if(timer){stop();return}if(range.value===range.max)range.value=range.min;frame();setPlay(true);timer=setInterval(()=>{const m=Number(range.value),i=episodes.findLastIndex(e=>e[0]<=m),pose=episodes[i]?.[3],next=episodes[i+1];const moving=(pose==='Walking'||pose==='Moving')&&next&&next[8]!=null;
+  range.value=Math.min(Number(range.max),m+(moving?0.12:Math.max(1,last-first)/900));frame();if(range.value===range.max)stop()},20)};
+ if(window.mapsLink){const a=document.createElement('a');a.className='maps';a.href='https://fieldnote.invalid/open-maps';a.textContent='Open this route in Google Maps';get('.scene').after(a)}window.addEventListener('pagehide',stop);if(location.hash==='#commute')range.value=530;stop();frame()
 }
 
 replay();

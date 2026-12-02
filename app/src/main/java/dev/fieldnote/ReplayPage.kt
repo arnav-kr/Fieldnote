@@ -17,12 +17,30 @@ import java.time.ZoneId
 import kotlin.math.*
 import kotlinx.coroutines.*
 
+/** The places a day stopped at, in order, with coordinates (consecutive repeats removed). */
+internal fun dayStops(rows:List<Event>,day:LocalDate):List<Triple<String,Double,Double>>{
+    val window=dayWindow(day,ZoneId.systemDefault(),System.currentTimeMillis())
+    val moving=setOf("Journey","In motion","Route point","Location fix","Maps visit")
+    return rows.filter{it.source=="location" && it.title !in moving && it.end>=window.start && it.start<=window.end}.sortedBy{it.start}.mapNotNull{e->
+        val p=e.detail.substringBefore(" ±").split(',');val lat=p.getOrNull(0)?.trim()?.toDoubleOrNull();val lon=p.getOrNull(1)?.trim()?.toDoubleOrNull()
+        if(lat==null||lon==null)null else Triple(e.title,lat,lon)
+    }.fold(mutableListOf()){acc,s->if(acc.lastOrNull()?.first!=s.first)acc+=s;acc}
+}
+
+/** A Google Maps directions link through the day's stops (opens the Maps app when installed). */
+internal fun googleMapsRoute(stops:List<Triple<String,Double,Double>>):String{
+    fun at(s:Triple<String,Double,Double>)="${s.second},${s.third}"
+    val middle=stops.drop(1).dropLast(1).take(8)
+    return "https://www.google.com/maps/dir/?api=1&origin=${at(stops.first())}&destination=${at(stops.last())}"+
+        (if(middle.isEmpty())"" else "&waypoints="+middle.joinToString("%7C"){at(it)})+"&travelmode=driving"
+}
+
 /** Maps journal events onto the same chapter schema used by the approved replay. */
 private fun replayData(rows:List<Event>,day:LocalDate):Pair<JSONArray,JSONArray>{
     val window=dayWindow(day,ZoneId.systemDefault(),System.currentTimeMillis())
     val events=rows.filter { it.start<=window.end && it.end>=window.start }.sortedBy {it.start}
     // Heart readings never get a chapter of their own: they ride along with whatever else is happening.
-    val chapters=events.filter {it.source in setOf("app","google","location","maps","steps","sleep","orientation")}
+    val chapters=events.filter {it.source in setOf("app","google","location","maps","sleep","orientation")}
         .groupBy { ((it.start-window.start).coerceAtLeast(0)/MIN).toInt() }
     val fixes=events.filter {it.source in setOf("location","maps")}.mapNotNull {e->
         val parts=e.detail.removePrefix("geo:").replace("°","").substringBefore(" ±").split(',')
@@ -65,8 +83,12 @@ private fun replayData(rows:List<Event>,day:LocalDate):Pair<JSONArray,JSONArray>
         while(heartIndex<hearts.size && hearts[heartIndex].start<=time)heartIndex++
         val pulse=hearts.getOrNull(heartIndex-1)?.takeIf{time-it.start<=10*MIN}
         while(stepIndex<stepRecords.size && stepRecords[stepIndex].end<=time)stepTotal+=stepRecords[stepIndex++].value
+        val moving=setOf("Journey","In motion","Route point")
+        val nextStay=if(location?.title in moving) events.firstOrNull{it.source=="location" && it.start>time && it.title !in moving && it.title !in setOf("Location fix","Maps visit")}?.title else null
         val label=when {
             batch.any{it.source=="sleep"}->"Recorded rest"
+            nextStay!=null && batch.any{it.source=="location"}->"On the way to $nextStay"
+            batch.any{it.source=="location" && it.title !in moving && it.title !in setOf("Location fix","Maps visit")}->"At "+batch.last{it.source=="location"}.title
             location?.title in setOf("Journey","In motion","Route point") && activity!=null->"Phone time on the move"
             batch.any{it.source=="location"||it.source=="maps"}->"A change of place"
             batch.any{it.source=="google" && it.title.startsWith("Searched",true)}->"Looking something up"
@@ -100,12 +122,13 @@ private fun replayData(rows:List<Event>,day:LocalDate):Pair<JSONArray,JSONArray>
         return
     }
     val light=LocalFieldPalette.current.light
+    val stops=remember(day,rows){dayStops(rows,day)}
     val document=remember(data,light){
         fun asset(name:String)=c.assets.open("replay/$name").bufferedReader().use{it.readText()}
         val css=asset("replay.css")+asset("controls.css")+replayThemeCss(light)
         val json=android.util.Base64.encodeToString(("["+data.first+","+data.second+"]").toByteArray(),android.util.Base64.NO_WRAP)
         asset("replay.html").substringBefore("<link rel=")+
-            "<style>$css</style><main></main><script>const [episodes,stepSamples]=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob('$json'),c=>c.charCodeAt(0))));window.dayCaption='${day.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM"))} · "+(if(demo)"Sample history" else "Your timeline")+"';</script><script>"+asset("replay.js")+"</script></html>"
+            "<style>$css</style><main></main><script>const [episodes,stepSamples]=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob('$json'),c=>c.charCodeAt(0))));window.dayCaption='${day.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM"))} · "+(if(demo)"Sample history" else "Your timeline")+"';window.mapsLink="+(stops.size>=2)+";</script><script>"+asset("replay.js")+"</script></html>"
     }
     var titles by remember(data){mutableStateOf("")}
     LaunchedEffect(data){
@@ -128,7 +151,11 @@ private fun replayData(rows:List<Event>,day:LocalDate):Pair<JSONArray,JSONArray>
             settings.javaScriptEnabled=true;settings.allowFileAccess=false;settings.allowContentAccess=false;settings.blockNetworkLoads=true
             webViewClient=object:WebViewClient(){
                 override fun onPageFinished(view:WebView,url:String){if(titles.isNotEmpty())view.evaluateJavascript("window.nameChapters?.("+titles+")",null)}
-                override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean{if(request.isForMainFrame && request.url.path=="/sample-week.html")goBack();return true}
+                override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean{
+                    if(request.isForMainFrame && request.url.path=="/sample-week.html")goBack()
+                    if(request.url.path=="/open-maps")runCatching{context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(googleMapsRoute(stops))))}
+                    return true
+                }
             }
         }
     },onRelease={it.stopLoading();it.destroy()},update={if(it.tag!==document){it.tag=document;it.loadDataWithBaseURL("https://fieldnote.invalid/",document,"text/html","utf-8",null)}else if(titles.isNotEmpty())it.evaluateJavascript("window.nameChapters?.("+titles+")",null)})
@@ -156,4 +183,5 @@ header a{background:#ffffff;color:#111114;box-shadow:0 2px 10px rgba(0,0,0,.08)}
 .bubble.mine{background:#6c4dff;color:#ffffff}.bubble.momo{background:#ffffff;color:#111114}.bubble small{color:#6c4dff}
 .composer{background:#ffffff}.composer button{background:#6c4dff;color:#ffffff}.composer .attach{color:#5d5d66}
 .prompts button{background:#ffffff;color:#111114}
+.maps{background:#ffffff;color:#6c4dff;box-shadow:0 2px 10px rgba(0,0,0,.06)}
 """
