@@ -83,12 +83,17 @@ internal fun DiscoverBody(rows: List<Event>, prefs: SharedPreferences, demo: Boo
     // A plan only when there is a pattern to base it on; with no data the AI's starter ideas take its place.
     if (d.levers.isNotEmpty() || d.gateways.any { it.longNights * 2 > it.nights }) PlanCard(d, prefs)
     AiIdeasCard(d, prefs)
-    val cards = buildList<@Composable () -> Unit> {
-        add { GatewayCard(d.gateways) }
-        add { NextDayCard(d.nextDay) }
-        add { CalmHoursCard(d.byHour) }
-    }.let { if (goal == Goal.FOCUS) listOf(it[2], it[1], it[0]) else if (goal == Goal.MOVE) listOf(it[1], it[2], it[0]) else it }
-    cards.forEach { it() }
+    // Only ONE finding is shown: the one that fits the goal best (picked by the AI when it is on, by code otherwise).
+    @Composable fun card(f: Finding) = when (f) {
+        Finding.GATEWAY -> GatewayCard(d.gateways)
+        Finding.NEXT_DAY -> NextDayCard(d.nextDay)
+        Finding.CALM -> CalmHoursCard(d.byHour)
+    }
+    val level = androidx.compose.ui.platform.LocalContext.current.effectiveLevel()
+    val shown = Finding.entries.filter { findingText(d, it, level) != null }
+    rememberPick(d, prefs)?.let { pick ->
+        PickedFinding(pick, shown.size - 1, { card(it) }) { shown.filter { it != pick.finding }.forEach { card(it) } }
+    }
     HeartAppsCard(reports)
     if (d.levers.isEmpty() && d.gateways.isEmpty() && d.nextDay == null && d.byHour == null)
         EmptyNote("Discoveries take a few weeks", "Each finding needs at least 3 days with a habit and 3 without. Keep Fieldnote running and they'll appear here.")

@@ -40,23 +40,29 @@ fun demoWorld(now: Long, zone: ZoneId = ZoneId.systemDefault()): List<Event> {
         val weekend = day.dayOfWeek.value >= 6
         // Places: home, the walk or bus to college, college, and home again (after the 4-5 pm sessions).
         if (day == last) {
-            out += Event("location", at(6.0), at(9.2), "Home", detail = "sample")
-            out += Event("location", at(9.2), at(10.3), "In motion · metro to Malleshwaram", 8.0, "sample")
-            out += Event("location", at(10.3), at(10.5), "Walk from the station", 1.5, "sample")
-            out += Event("location", at(10.5), at(27.5), "MSRIT · hackathon hall", detail = "sample")
-            // Heart rate through the day: travel, a nervous pitch practice, a calm lunch, a late push.
+            out += Event("location", at(6.0), at(9.2), "Home", detail = "$HOME_AT ±12 m")
+            // The metro ride: a fix every 5 minutes along the line, so Replay draws the route on its map.
+            val t0 = at(9.2); val t1 = at(10.3)
+            val steps = ((t1 - t0) / (5 * MIN)).toInt()
+            for (k in 0..steps) {
+                val (lat, lon) = alongRoute(k.toDouble() / steps)
+                out += Event("location", t0 + k * 5 * MIN, t0 + k * 5 * MIN, "In motion · metro to Malleshwaram", 8.0, "%.5f,%.5f ±15 m".format(java.util.Locale.ROOT, lat, lon))
+            }
+            out += Event("location", at(10.3), at(10.5), "Walk from the station", 1.5, "13.03150,77.56700 ±10 m")
+            out += Event("location", at(10.5), at(27.5), "MSRIT · hackathon hall", detail = "$MSRIT_AT ±10 m")
+        // Heart rate through the day: travel, a nervous pitch practice, a calm lunch, a late push.
             listOf(9.4 to 92.0, 9.8 to 88.0, 10.4 to 104.0, 11.0 to 84.0, 12.5 to 79.0, 13.5 to 75.0, 15.0 to 97.0,
                 15.5 to 101.0, 18.0 to 82.0, 20.0 to 80.0, 21.5 to 78.0, 22.5 to 74.0).forEach { (h, bpm) ->
                 out += Event("heart", at(h), at(h), "Heart rate", bpm + jitter(1.5), "sample")
             }
         } else if (!weekend) {
-            out += Event("location", at(6.0), at(8.8), "Home", detail = "sample")
+            out += Event("location", at(6.0), at(8.8), "Home", detail = "$HOME_AT ±12 m")
             out += Event("location", at(8.8), at(9.3), "In motion · bus to college", 7.0, "sample")
-            out += Event("location", at(9.3), at(15.9), "College", detail = "sample")
+            out += Event("location", at(9.3), at(15.9), "College", detail = "$COLLEGE_AT ±12 m")
             out += Event("location", at(18.0), at(18.5), "In motion · bus home", 7.0, "sample")
-            out += Event("location", at(18.5), at(27.0), "Home", detail = "sample")
+            out += Event("location", at(18.5), at(27.0), "Home", detail = "$HOME_AT ±12 m")
         } else {
-            out += Event("location", at(6.0), at(27.0), "Home", detail = "sample")
+            out += Event("location", at(6.0), at(27.0), "Home", detail = "$HOME_AT ±12 m")
         }
         // Resting heart rate: readings every 10 minutes through each night's sleep, a little higher while drifting.
         sleeps.filter { dayOf(it.start, zone) == day }.forEach { s ->
@@ -85,3 +91,14 @@ fun demoWorld(now: Long, zone: ZoneId = ZoneId.systemDefault()): List<Event> {
 
 private fun hourOf(t: Long, zone: ZoneId) = java.time.Instant.ofEpochMilli(t).atZone(zone).hour
 private fun at(day: LocalDate, zone: ZoneId, hour: Double) = dayWindow(day, zone).first + ((hour - DAY_STARTS_AT_HOUR) * 60 * MIN).toLong()
+
+// Sample places (public landmarks, no real person lives here). Home is near NMIT, Yelahanka.
+private const val HOME_AT = "13.11550,77.58800"
+private const val COLLEGE_AT = "13.12870,77.58710"
+private const val MSRIT_AT = "13.03060,77.56490"
+/** The metro line from Yelahanka to Malleshwaram as a few waypoints; t in 0..1. */
+private fun alongRoute(t: Double): Pair<Double, Double> {
+    val way = listOf(13.1155 to 77.5880, 13.0900 to 77.5940, 13.0600 to 77.5960, 13.0358 to 77.5900, 13.0320 to 77.5700)
+    val x = t.coerceIn(0.0, 1.0) * (way.size - 1); val i = x.toInt().coerceAtMost(way.size - 2); val f = x - i
+    return way[i].first + (way[i + 1].first - way[i].first) * f to way[i].second + (way[i + 1].second - way[i].second) * f
+}
