@@ -55,20 +55,26 @@ internal fun sampleHistory(now: Long, zone: ZoneId = ZoneId.systemDefault()): Li
     val today = localDay(now, zone)
     val records = mutableListOf<Event>()
     var lateNight = false
-    for (offset in 21 downTo 0) {
+    for (offset in 27 downTo 0) {
         val day = today.minusDays(offset.toLong())
         val r = Random(day.toEpochDay() * 7919)
         val dayStart = day.atStartOfDay(zone).toInstant().toEpochMilli()
         fun at(hour: Double) = dayStart + (hour * 60 * MIN).toLong()
         val weekend = day.dayOfWeek == DayOfWeek.SATURDAY || day.dayOfWeek == DayOfWeek.SUNDAY
-        val gymDay = day.dayOfWeek in setOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY, DayOfWeek.SATURDAY) && r.nextInt(6) != 0
+        // The last five days are an exam week: later nights on the phone, shorter sleep, fewer steps, a higher resting
+        // heart rate. That's the drift "Your twin" spots; earlier weeks are the usual it learns from.
+        val exams = offset in 1..5
+        val gymDay = (!exams || offset == 1) && day.dayOfWeek in setOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY, DayOfWeek.SATURDAY) && r.nextInt(6) != 0
         val day0 = mutableListOf<Event>()
 
         // Last night's sleep: a late video night means a later bedtime and a shorter night.
-        val bed = (if (lateNight) 0.9 else -0.45) + r.nextGaussian() * 0.25           // hours after midnight
-        val wake = (if (weekend) 8.2 else 6.75) + r.nextGaussian() * 0.2
+        // Last night's sleep belongs to the previous day (days run 4 am to 4 am), so exam nights are offsets 0..4.
+        val examNight = offset in 0..4
+        val bed = (if (examNight) 1.9 else if (lateNight) 0.0 else -0.35) + r.nextGaussian() * 0.12           // hours after midnight
+        val wake = (if (weekend && !examNight) 7.2 else 6.75) + r.nextGaussian() * 0.12
         day0 += Event("sleep", at(bed), at(wake), "Sleep", 0.0, "Sample watch")
-        listOf(0.3, 0.55, 0.8).forEach { f -> day0 += Event("heart", at(bed + (wake - bed) * f), at(bed + (wake - bed) * f), "Heart rate", 54.0 + r.nextInt(6), "Sample watch") }
+        var sh = bed + 0.25
+        while (sh < wake) { day0 += Event("heart", at(sh), at(sh), "Heart rate", (if (examNight) 61.0 else 55.0) + r.nextInt(3), "Sample watch"); sh += 1.0 / 6 }
 
         // The day's plan: stays at places joined by trips.
         data class Stay(val place: SamplePlace, val from: Double, val to: Double)
@@ -76,7 +82,8 @@ internal fun sampleHistory(now: Long, zone: ZoneId = ZoneId.systemDefault()): Li
         val leave = wake + 1.35 + r.nextGaussian() * 0.1
         val stays = if (!weekend) buildList {
             add(Stay(h, 0.0, leave)); add(Stay(c, leave + 0.5, 13.0)); add(Stay(cafe, 13.15, 13.85))
-            if (gymDay) { add(Stay(c, 14.0, 16.4)); add(Stay(g, 16.75, 18.1)); add(Stay(h, 18.6, 24.0)) }
+            if (gymDay && exams) { add(Stay(c, 14.0, 17.2)); add(Stay(g, 17.55, 18.1)); add(Stay(h, 18.6, 24.0)) }
+            else if (gymDay) { add(Stay(c, 14.0, 16.4)); add(Stay(g, 16.75, 18.1)); add(Stay(h, 18.6, 24.0)) }
             else { add(Stay(c, 14.0, 17.1)); add(Stay(h, 17.65, 24.0)) }
         } else buildList {
             add(Stay(h, 0.0, 11.0)); add(Stay(cafe, 11.4, 13.1))
@@ -104,7 +111,7 @@ internal fun sampleHistory(now: Long, zone: ZoneId = ZoneId.systemDefault()): Li
             var t = s.from
             while (t < s.to - 0.05) {
                 val step = minOf(1.0, s.to - t)
-                day0 += Event("steps", at(t), at(t + step), "Steps", (perHour * step * (0.8 + r.nextDouble() * 0.4)).roundToInt().toDouble(), "Sample watch")
+                day0 += Event("steps", at(t), at(t + step), "Steps", (perHour * step * (0.8 + r.nextDouble() * 0.4) * (if (exams && s.place != g) 0.45 else 1.0)).roundToInt().toDouble(), "Sample watch")
                 val bpm = when (s.place) { g -> 128.0 + r.nextInt(22); c -> 74.0 + r.nextInt(8); cafe -> 76.0 + r.nextInt(6); else -> 68.0 + r.nextInt(8) }
                 day0 += Event("heart", at(t + step / 2), at(t + step / 2), "Heart rate", bpm, "Sample watch")
                 t += step
@@ -112,7 +119,7 @@ internal fun sampleHistory(now: Long, zone: ZoneId = ZoneId.systemDefault()): Li
             if (s.place == g) day0 += Event("app", at(s.from) + 3 * MIN, at(s.from) + 40 * MIN, "Spotify")
         }
         // Phone: morning check, a few class-time looks, lunch scroll, evening videos.
-        lateNight = r.nextInt(10) < (if (weekend) 5 else 3)
+        lateNight = exams || r.nextInt(10) < (if (weekend) 4 else 2)
         val evening = stays.last().from
         fun app(name: String, from: Double, minutes: Int) { day0 += Event("app", at(from), at(from) + minutes * MIN, name) }
         app("WhatsApp", wake + 0.1, 5 + r.nextInt(5)); app("Instagram", wake + 0.6, 8 + r.nextInt(10))
@@ -120,9 +127,9 @@ internal fun sampleHistory(now: Long, zone: ZoneId = ZoneId.systemDefault()): Li
         app("Instagram", if (weekend) 12.0 else 13.3, 10 + r.nextInt(12))
         app("WhatsApp", evening + 0.3, 6 + r.nextInt(6))
         app("YouTube", 21.0 + r.nextDouble() * 0.5, if (lateNight) 75 + r.nextInt(30) else 25 + r.nextInt(20))
-        if (lateNight) app("Instagram", 22.9, 20 + r.nextInt(15))
+        if (lateNight) app("Instagram", 23.1, if (exams) 70 + r.nextInt(25) else 25 + r.nextInt(15))
         if (r.nextInt(3) == 0) app("BGMI", 19.6, 25 + r.nextInt(20))
-        val pickups = (if (lateNight) 46 else 28) + r.nextInt(8) + (if (gymDay) -3 else 3)
+        val pickups = (if (exams) 64 else if (lateNight) 40 else 28) + r.nextInt(8) + (if (gymDay) -3 else 3)
         repeat(pickups) { i -> val t = at(wake + (23.2 - wake) * (i + r.nextDouble()) / pickups); day0 += Event("pickup", t, t, "Phone unlocked", 1.0) }
         records += day0.filter { it.end <= now }
     }

@@ -37,7 +37,7 @@ class GoalAndSampleTest {
             .filterKeys { it < LocalDate.of(2026, 12, 2) }.mapValues { (_, v) -> v.sumOf { it.value } }
         assertTrue(steps.values.all { it in 3000.0..16000.0 })
         assertTrue(steps.values.max() - steps.values.min() > 2000) // variation so charts aren't flat
-        assertEquals(21, rows.filter { it.source == "sleep" }.map { LocalDate.ofInstant(java.time.Instant.ofEpochMilli(it.end), zone) }.distinct().count { it < LocalDate.of(2026, 12, 2) })
+        assertEquals(27, rows.filter { it.source == "sleep" }.map { LocalDate.ofInstant(java.time.Instant.ofEpochMilli(it.end), zone) }.distinct().count { it < LocalDate.of(2026, 12, 2) })
     }
 
     @Test fun routeInterpolationStaysOnTheRoads() {
@@ -60,5 +60,19 @@ class GoalAndSampleTest {
         assertTrue(d.headline.isNotBlank())
         assertTrue(d.insights.size >= 3)
         assertEquals("1 h 5 min", hm(65))
+    }
+
+    @Test fun sampleExamWeekReadsAsDrift() {
+        // Whatever weekday the demo runs on, the exam week reads as drift and the replay day still has the gym.
+        for (shift in 0L..6L) {
+            val t = now + shift * 24 * 60 * MIN
+            val rows = sampleHistory(t, zone)
+            val yesterday = LocalDate.of(2026, 12, 1).plusDays(shift)
+            for (goal in listOf("Understand my tired days", "Make more room for focus", "Find time to move")) {
+                val s = normalSummary(rows, goal, yesterday, zone)
+                println("STATE $shift $goal ${s.report.state} ${"%.2f".format(s.report.score)}")
+                assertNotEquals(DriftState.STEADY, s.report.state)
+            }
+        }
     }
 }

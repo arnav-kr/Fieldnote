@@ -249,7 +249,8 @@ fun investigate(
     var evidence = found
     fun daily(rows: List<Event>) =
         rows
-            .groupBy { date(it.start) }
+            // A night belongs to the morning it ended, so one day never shows two nights' sleep (e.g. 23:40 and 00:20).
+            .groupBy { date(if (it.source == "sleep") it.end else it.start) }
             .map { (day, items) ->
                 JSONObject().put("day", day.toString()).put("episodes", items.size).apply {
                     if (source == "heart") put("mean_bpm", items.map { it.value }.average())
