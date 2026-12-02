@@ -98,6 +98,26 @@ class ScreenShots {
     }
 
     @Test fun today() { start(sample = true); shot("today") }
+
+    @Test fun report() {
+        val rows = sampleHistory(System.currentTimeMillis())
+        val d = weeklyReportData(rows, dayOf(System.currentTimeMillis(), java.time.ZoneId.systemDefault()).minusDays(1))
+        val bmp = Bitmap.createBitmap(595 * 2, 842 * 2, Bitmap.Config.ARGB_8888)
+        val cv = android.graphics.Canvas(bmp); cv.scale(2f, 2f)
+        WeeklyReportPdf.draw(cv, c, d, "Nasir", true)
+        out!!.mkdirs(); File(out, "report.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        // The replay's data for yesterday, so the web scene can be checked in a browser.
+        val day = dayOf(System.currentTimeMillis(), java.time.ZoneId.systemDefault()).minusDays(1)
+        val (t, st) = replayData(rows, day)
+        File(out, "replay-data.json").writeText("[$t,$st]")
+        File(out, "replay-stops.txt").writeText(googleMapsRoute(dayStops(rows, day)))
+    }
+
+    @Test fun customGoal() {
+        start(sample = true, theme = "light")
+        c.prefs().saveGoal("Sleep before midnight on weekdays")
+        tab("Discover"); shot("light-discover-custom")
+    }
     @Test fun light() = tour("light")
     @Test fun dark() = tour("dark")
     @Test fun welcomeLight() { start(sample = false, welcomeDone = false, theme = "light"); shot("light-welcome") }

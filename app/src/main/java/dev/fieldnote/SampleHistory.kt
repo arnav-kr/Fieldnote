@@ -12,7 +12,7 @@ internal data class SamplePlace(val name: String, val lat: Double, val lon: Doub
 internal object SamplePlaces {
     val home = SamplePlace("Home", 13.0285, 77.5520)                // Yeshwanthpur, near the railway station road
     val college = SamplePlace("RIT College", 13.0306, 77.5649)       // Ramaiah Institute of Technology, MSR Nagar
-    val cafe = SamplePlace("Third Wave Coffee", 13.0338, 77.5694)    // New BEL Road
+    val cafe = SamplePlace("Third Wave", 13.0338, 77.5694)    // New BEL Road
     val gym = SamplePlace("Cult Gym", 13.0352, 77.5745)              // New BEL Road, Sanjaynagar side
     val all = listOf(home, college, cafe, gym)
     /** Corners along the roads between places, so routes bend like streets instead of crossing blocks. */
@@ -96,11 +96,11 @@ internal fun sampleHistory(now: Long, zone: ZoneId = ZoneId.systemDefault()): Li
                 day0 += Event("heart", t, t, "Heart rate", (if (walked) 96.0 else 82.0) + r.nextInt(8), "Sample watch")
             }
             day0 += Event("steps", at(a.to), at(b.from), "Steps", (if (walked) 105.0 else 28.0) * minutes + r.nextInt(120), "Sample watch")
-            if (!walked && r.nextBoolean()) day0 += Event("app", at(a.to) + 2 * MIN, at(b.from) - 2 * MIN, "Spotify")
+            if (!walked && r.nextInt(3) == 0) day0 += Event("app", at(a.to) + 2 * MIN, at(b.from) - 2 * MIN, "Spotify")
         }
         // Steps and heart rate while at each place; the gym is the big one.
         stays.forEach { s ->
-            val perHour = when (s.place) { g -> 2600.0; c -> 520.0; cafe -> 300.0; else -> 260.0 }
+            val perHour = when (s.place) { g -> 2100.0; c -> 430.0; cafe -> 260.0; else -> 210.0 }
             var t = s.from
             while (t < s.to - 0.05) {
                 val step = minOf(1.0, s.to - t)
@@ -109,7 +109,7 @@ internal fun sampleHistory(now: Long, zone: ZoneId = ZoneId.systemDefault()): Li
                 day0 += Event("heart", at(t + step / 2), at(t + step / 2), "Heart rate", bpm, "Sample watch")
                 t += step
             }
-            if (s.place == g) day0 += Event("app", at(s.from) + 3 * MIN, at(s.to) - 5 * MIN, "Spotify")
+            if (s.place == g) day0 += Event("app", at(s.from) + 3 * MIN, at(s.from) + 40 * MIN, "Spotify")
         }
         // Phone: morning check, a few class-time looks, lunch scroll, evening videos.
         lateNight = r.nextInt(10) < (if (weekend) 5 else 3)
@@ -122,7 +122,7 @@ internal fun sampleHistory(now: Long, zone: ZoneId = ZoneId.systemDefault()): Li
         app("YouTube", 21.0 + r.nextDouble() * 0.5, if (lateNight) 75 + r.nextInt(30) else 25 + r.nextInt(20))
         if (lateNight) app("Instagram", 22.9, 20 + r.nextInt(15))
         if (r.nextInt(3) == 0) app("BGMI", 19.6, 25 + r.nextInt(20))
-        val pickups = (if (lateNight) 58 else 34) + r.nextInt(10) + (if (gymDay) -4 else 4)
+        val pickups = (if (lateNight) 46 else 28) + r.nextInt(8) + (if (gymDay) -3 else 3)
         repeat(pickups) { i -> val t = at(wake + (23.2 - wake) * (i + r.nextDouble()) / pickups); day0 += Event("pickup", t, t, "Phone unlocked", 1.0) }
         records += day0.filter { it.end <= now }
     }

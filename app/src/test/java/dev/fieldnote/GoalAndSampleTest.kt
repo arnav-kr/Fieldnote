@@ -28,7 +28,7 @@ class GoalAndSampleTest {
         val stays = rows.filter { it.source == "location" && it.title !in setOf("In motion", "Route point") && LocalDate.ofInstant(java.time.Instant.ofEpochMilli(it.start), zone) == day }
             .map { it.title }.fold(mutableListOf<String>()) { a, t -> if (a.lastOrNull() != t) a += t; a }
         assertEquals("Home", stays.first())
-        assertTrue(stays.containsAll(listOf("RIT College", "Third Wave Coffee")))
+        assertTrue(stays.containsAll(listOf("RIT College", "Third Wave")))
         assertEquals("Home", stays.last())
         // Trips have moving fixes, so the replay character walks or rides between places.
         assertTrue(rows.count { it.source == "location" && it.title in setOf("In motion", "Route point") } > 100)

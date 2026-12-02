@@ -36,7 +36,7 @@ internal fun googleMapsRoute(stops:List<Triple<String,Double,Double>>):String{
 }
 
 /** Maps journal events onto the same chapter schema used by the approved replay. */
-private fun replayData(rows:List<Event>,day:LocalDate):Pair<JSONArray,JSONArray>{
+internal fun replayData(rows:List<Event>,day:LocalDate):Pair<JSONArray,JSONArray>{
     val window=dayWindow(day,ZoneId.systemDefault(),System.currentTimeMillis())
     val events=rows.filter { it.start<=window.end && it.end>=window.start }.sortedBy {it.start}
     // Heart readings never get a chapter of their own: they ride along with whatever else is happening.
@@ -87,13 +87,13 @@ private fun replayData(rows:List<Event>,day:LocalDate):Pair<JSONArray,JSONArray>
         val nextStay=if(location?.title in moving) events.firstOrNull{it.source=="location" && it.start>time && it.title !in moving && it.title !in setOf("Location fix","Maps visit")}?.title else null
         val label=when {
             batch.any{it.source=="sleep"}->"Recorded rest"
-            nextStay!=null && batch.any{it.source=="location"}->"On the way to $nextStay"
+            nextStay!=null->"On the way to $nextStay"
             batch.any{it.source=="location" && it.title !in moving && it.title !in setOf("Location fix","Maps visit")}->"At "+batch.last{it.source=="location"}.title
             location?.title in setOf("Journey","In motion","Route point") && activity!=null->"Phone time on the move"
             batch.any{it.source=="location"||it.source=="maps"}->"A change of place"
             batch.any{it.source=="google" && it.title.startsWith("Searched",true)}->"Looking something up"
             batch.any{it.source=="google" && it.title.startsWith("Watched",true)}->"Watching a video"
-            activity!=null->"Time on your phone"
+            activity!=null->momentLabel(activity)
             batch.any{it.source=="steps"}->"Movement check"
             else->"Phone position"
         }
