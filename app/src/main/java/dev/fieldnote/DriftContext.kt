@@ -80,8 +80,26 @@ fun boundedModelReply(
     val model = c.prefs().getString("model", "").orEmpty().trim().ifBlank { provider.defaultModel }
     val safe = scrubbed(messages) // GPS, emails, phone numbers and links never leave the phone
     SentLog.record(sentText(safe))
-    val job = modelCalls.submit<String?> { runCatching { modelReply(c, provider, model, safe, false, stopWhen, onText) }.getOrNull() }
-    return try { job.get(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (_: Exception) { null }
+    return boundedCall(timeoutMs, onText) { live -> modelReply(c, provider, model, safe, false, stopWhen, live) }
+}
+
+/**
+ * Runs one model job with a time limit. When the limit passes or the person taps stop, the job is cancelled and its
+ * streamed text is cut off, so a late reply can never spill into the next message. A stop (interrupt) is passed on.
+ */
+internal fun <T> boundedCall(timeoutMs: Long, onText: (String) -> Unit, work: ((String) -> Unit) -> T?): T? {
+    val live = java.util.concurrent.atomic.AtomicBoolean(true)
+    val job = modelCalls.submit<T?> { runCatching { work { piece -> if (live.get()) onText(piece) } }.getOrNull() }
+    return try {
+        job.get(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+    } catch (e: InterruptedException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    } finally {
+        live.set(false)
+        job.cancel(true)
+    }
 }
 
 /** Stops generation once a JSON object has closed: these jobs need one small object, not an essay. */

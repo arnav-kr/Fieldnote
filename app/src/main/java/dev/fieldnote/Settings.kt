@@ -463,6 +463,7 @@ fun ConnectionsScreen(
         }
         if (section == "Appearance") {
         Heading("Appearance")
+        ThemePicker()
         FieldTextAction(onClick = example) { Text("Explore sample history") }
         }
         if (section == "Data and sharing") {

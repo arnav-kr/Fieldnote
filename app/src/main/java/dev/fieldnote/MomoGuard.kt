@@ -196,6 +196,31 @@ fun cleanReply(raw: String): String {
     return t.trim()
 }
 
+/**
+ * Live text for a streaming reply. Only finished sentences are passed on, each already through cleanReply, so the
+ * person never sees, even for a moment, a diagnosis, a link or a leaked rule that the final filter would remove.
+ * JSON (a reply the app would not show) and anything after a misuse hit is held back; the final reply replaces it all.
+ */
+fun guardedStream(onText: (String) -> Unit): (String) -> Unit {
+    val raw = StringBuilder()
+    var shown = ""
+    var stopped = false
+    return { piece ->
+        synchronized(raw) {
+            if (stopped) return@synchronized
+            raw.append(piece)
+            val text = raw.toString()
+            val head = text.trimStart()
+            if (head.startsWith("{") || head.startsWith("[")) { stopped = true; return@synchronized }
+            val end = text.indexOfLast { it == '.' || it == '!' || it == '?' || it == '\n' }
+            if (end < 0) return@synchronized
+            val clean = cleanReply(text.substring(0, end + 1))
+            if (clean == MISUSE_REPLY) { stopped = true; return@synchronized }
+            if (clean.length > shown.length && clean.startsWith(shown)) { onText(clean.substring(shown.length)); shown = clean }
+        }
+    }
+}
+
 /** System prompt rules shared by every Momo reply. */
 const val MOMO_RULES =
     "You are Momo inside Fieldnote, a private app that helps one person understand their own days from their phone and watch data. " +
@@ -220,7 +245,7 @@ fun gentleReply(c: Context, question: String, kind: GateKind, onText: (String) -
     val messages = JSONArray()
         .put(JSONObject().put("role", "system").put("content", MOMO_RULES + extra))
         .put(JSONObject().put("role", "user").put("content", question.take(MAX_QUESTION)))
-    val text = boundedModelReply(c, messages, 45_000, onText = onText)?.let(::cleanReply)?.takeIf { it.isNotBlank() && it != MISUSE_REPLY }
+    val text = boundedModelReply(c, messages, 45_000, onText = guardedStream(onText))?.let(::cleanReply)?.takeIf { it.isNotBlank() && it != MISUSE_REPLY }
         ?: return Spoken(fixed, false)
     // The helpline line is added by code, so it is always there for feelings, whatever the model wrote.
     return Spoken(if (kind == GateKind.FEELINGS && "14416" !in text) "$text $HELPLINE_LINE" else text, true, SentLog.latest())

@@ -32,7 +32,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge(statusBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), navigationBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
+        enableEdgeToEdge()
         if (intent.getBooleanExtra("why", false)) why++
         if (
             prefs().getString("grants", "{}") != "{}" ||
@@ -70,14 +70,6 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun FieldTheme(content: @Composable () -> Unit) {
-    val colors = darkColorScheme(
-        primary = Color(0xffbeb5fc), onPrimary = Color(0xff201c29),
-        secondary=Color(0xffaac9e5),tertiary=Color(0xffa5d8be),error=Color(0xffeba798),
-        primaryContainer = Color(0xff302d38), secondaryContainer = Color(0xff28272b),
-        surface = Color(0xff090909), background = Color(0xff090909),
-        surfaceContainer = Color(0xff202021), onSurface = Color(0xfffaf9f5),
-        onSurfaceVariant = Color(0xffc1bfc5)
-    )
     val font = androidx.compose.ui.text.font.FontFamily(
         listOf(400,500,600,650,700,720).map { weight ->
             androidx.compose.ui.text.font.Font(R.font.dm_sans,weight=FontWeight(weight),
@@ -102,7 +94,39 @@ fun FieldTheme(content: @Composable () -> Unit) {
         labelMedium = base.labelMedium.copy(fontFamily = font, letterSpacing = 0.sp),
         labelSmall = base.labelSmall.copy(fontFamily = font, letterSpacing = 0.sp),
     )
-    MaterialExpressiveTheme(colorScheme = colors, typography = type, content = content)
+    val dark = fieldIsDark()
+    val pal = if (dark) DarkPalette else LightPalette
+    val scheme = fieldColorScheme(pal)
+    // Status and navigation bar icons: light icons on the dark theme, dark icons on the light one.
+    val activity = androidx.activity.compose.LocalActivity.current as? androidx.activity.ComponentActivity
+    LaunchedEffect(activity, dark) {
+        activity ?: return@LaunchedEffect
+        val clear = android.graphics.Color.TRANSPARENT
+        val style = if (dark) androidx.activity.SystemBarStyle.dark(clear) else androidx.activity.SystemBarStyle.light(clear, clear)
+        activity.enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+    }
+    CompositionLocalProvider(LocalFieldPalette provides pal) {
+        MaterialExpressiveTheme(colorScheme = scheme, typography = type, content = content)
+    }
+}
+
+/** Material roles from the Fieldnote palette, so menus, dialogs, sheets, snackbars and switches follow the theme. */
+internal fun fieldColorScheme(pal: FieldPalette): ColorScheme {
+    val base = if (pal.light) lightColorScheme() else darkColorScheme()
+    return base.copy(
+        primary = pal.accent, onPrimary = pal.onAccent, secondary = pal.sleep, onSecondary = pal.onAccent,
+        tertiary = pal.move, error = pal.bad, onError = pal.onStatus,
+        primaryContainer = pal.accentSoft, onPrimaryContainer = pal.ink,
+        secondaryContainer = pal.surfaceHigh, onSecondaryContainer = pal.ink,
+        tertiaryContainer = pal.surfaceHigh, onTertiaryContainer = pal.ink,
+        surface = pal.canvas, background = pal.canvas, onSurface = pal.ink, onBackground = pal.ink,
+        surfaceVariant = pal.surfaceHigh, onSurfaceVariant = pal.muted,
+        surfaceContainerLowest = pal.canvas, surfaceContainerLow = pal.surface, surfaceContainer = pal.sheet,
+        surfaceContainerHigh = pal.sheet, surfaceContainerHighest = pal.surfaceHigh, surfaceBright = pal.surface, surfaceDim = pal.canvas,
+        outline = pal.faint, outlineVariant = pal.hairline,
+        inverseSurface = pal.ink, inverseOnSurface = pal.canvas, inversePrimary = pal.accent,
+        scrim = Color.Black,
+    )
 }
 
 @Composable
@@ -289,6 +313,7 @@ fun Fieldnote(notification: Int, startBridge: () -> Unit) {
         transition.snapTo(.75f)
         transition.animateTo(1f,androidx.compose.animation.core.tween(180))
     }
+    // Screens moved to the light design (Today so far) switch the whole shell to the light palette.
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
         snackbarHost = { SnackbarHost(snack) },
@@ -311,7 +336,7 @@ fun Fieldnote(notification: Int, startBridge: () -> Unit) {
                         fontWeight = FontWeight.Bold,
                     )
                     if(welcome||firstSetup) Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                        repeat(3){ i->Spacer(Modifier.size(19.dp,4.dp).background(if(i==0||firstSetup && i==1)Lilac else Panel,RoundedCornerShape(4.dp)))}
+                        repeat(3){ i->Spacer(Modifier.size(19.dp,4.dp).background(if(i==0||firstSetup && i==1)Lilac else FieldColors.Disabled,RoundedCornerShape(4.dp)))}
                     }
                     if (demo)
                         FieldTextAction(
@@ -385,7 +410,7 @@ fun Fieldnote(notification: Int, startBridge: () -> Unit) {
                     tab == "Twin" -> TwinPage(rows, p, demo) { tab = "Replay" }
                     tab == "Patterns" -> PatternPage(rows, p, demo, {nestedPage=it}, { tab = "Replay" }) { selected = it }
                     tab == "You" -> ProfilePage(p,{nestedPage=it}) { settings = true }
-                    tab == "Replay" -> ReplayPage(rows,if(demo && rows.isNotEmpty())date(rows.maxOf{it.end}) else LocalDate.now(),demo){tab="Now"}
+                    tab == "Replay" -> ReplayPage(rows,replayDay(rows,demo),demo){tab="Now"}
                     tab in metricNames -> MetricPage(tab, rows, demo, selectedWeek) { tab = "Now" }
                     tab == "Timeline" -> {
                         Heading("Timeline")
@@ -434,7 +459,7 @@ fun Fieldnote(notification: Int, startBridge: () -> Unit) {
                             itemsIndexed(messages) { messageIndex,(role, body, ids) ->
                                 Row(Modifier.fillMaxWidth(),horizontalArrangement=if(role=="user") Arrangement.End else Arrangement.Start){
                                 if(role!="user") Momo(Modifier.size(36.dp),greet=true)
-                                Surface(shape=RoundedCornerShape(20.dp,20.dp,if(role=="user")6.dp else 20.dp,if(role=="user")20.dp else 6.dp),color=if(role=="user")Lilac else Panel,contentColor=if(role=="user")Color(0xff201b29) else Ink){
+                                Surface(shape=RoundedCornerShape(20.dp,20.dp,if(role=="user")6.dp else 20.dp,if(role=="user")20.dp else 6.dp),color=if(role=="user")Lilac else Panel,contentColor=if(role=="user")FieldColors.OnAccent else Ink){
                                 Column(Modifier.widthIn(max=320.dp).padding(14.dp)) {
                                     if(role!="user") Caption("Momo")
                                     if(role=="user")sentPreviews[messageIndex]?.let { Image(it.asImageBitmap(),"Attached image",Modifier.size(88.dp).clip(RoundedCornerShape(12.dp))) }
@@ -475,7 +500,7 @@ fun Fieldnote(notification: Int, startBridge: () -> Unit) {
                         }
                         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                             listOf("How has my week changed?","Why did this check-in happen?","What if I stopped scrolling earlier?").forEach { q ->
-                                Box(Modifier.clip(RoundedCornerShape(16.dp)).background(Panel).clickable(enabled=!busy){input=q;send()}.padding(horizontal=14.dp,vertical=12.dp)){Text(q,fontSize=14.sp,color=Color(0xffddd6ee))}
+                                Box(Modifier.clip(RoundedCornerShape(16.dp)).background(Panel).clickable(enabled=!busy){input=q;send()}.padding(horizontal=14.dp,vertical=12.dp)){Text(q,fontSize=14.sp,color=Ink)}
                             }
                         }
                         if(attachment!=null)Row(verticalAlignment=Alignment.CenterVertically){

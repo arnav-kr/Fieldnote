@@ -136,7 +136,7 @@ class GoogleActivitySetup : ComponentActivity() {
                     delay(700)
                 }
             }
-            Surface(color=Color(0xff090909),contentColor=Ink){Column(Modifier.fillMaxSize().background(Color(0xff090909)).systemBarsPadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+            Surface(color=FieldColors.Canvas,contentColor=Ink){Column(Modifier.fillMaxSize().background(FieldColors.Canvas).systemBarsPadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                 FieldBack {finish()}
                 Heading("Google activity")
                 if(!showAccount){
