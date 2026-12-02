@@ -40,21 +40,15 @@ fun demoWorld(now: Long, zone: ZoneId = ZoneId.systemDefault()): List<Event> {
         val weekend = day.dayOfWeek.value >= 6
         // Places: home, the walk or bus to college, college, and home again (after the 4-5 pm sessions).
         if (day == last) {
-            // Yesterday: the trip to the hackathon, stop by stop, with a fix every 3 minutes while moving so Replay draws it.
-            val stops = listOf( // spread out so their labels don't overlap on the Replay map
-                Stop("Home", 13.13000, 77.58500, 6.0, 8.6),
-                Stop("Chai stall", 13.11300, 77.59600, 8.75, 9.0),
-                Stop("Bus stop, Yelahanka", 13.09600, 77.59800, 9.15, 9.3),
-                Stop("Hebbal", 13.04000, 77.59700, 9.85, 9.95),
-                Stop("Breakfast, Sanjaynagar", 13.04400, 77.57400, 10.2, 10.5),
-                Stop("MSRIT · hackathon", 13.03060, 77.56490, 10.65, 27.5),
+            // Yesterday, stop by stop, so Replay draws it on the map.
+            val stops = listOf( // a simple day: home, college, a cafe, the gym, home
+                Stop("Home", 13.10000, 77.59500, 6.0, 8.7),
+                Stop("College", 13.12870, 77.58710, 9.2, 15.4),
+                Stop("Cafe", 13.11500, 77.60500, 15.8, 18.1),
+                Stop("Gym", 13.09500, 77.58000, 18.5, 19.7),
+                Stop("Home", 13.10000, 77.59500, 20.1, 27.5),
             )
             stops.forEach { out += Event("location", at(it.from), at(it.to), it.name, detail = "%.5f,%.5f ±10 m".format(java.util.Locale.ROOT, it.lat, it.lon)) }
-            // One moving record per leg (no coordinates, so the map shows only the named stops and the path between them).
-            stops.zipWithNext().forEach { (a, b) ->
-                val bus = a.name.startsWith("Bus") || a.name == "Hebbal"
-                out += Event("location", at(a.to), at(b.from), if (bus) "In motion · bus" else "Walking", if (bus) 8.0 else 1.5, "sample")
-            }
             // Heart rate every 5 minutes from waking to bed, so Replay always has a pulse: higher on the move,
             // a nervous pitch practice at 3 pm, calmer late at night. (4-6 pm already has the app-session readings.)
             val bed = sleeps.firstOrNull { dayOf(it.start, zone) == day }?.start ?: at(24.5)
@@ -64,7 +58,7 @@ fun demoWorld(now: Long, zone: ZoneId = ZoneId.systemDefault()): List<Event> {
                 val moving = stops.zipWithNext().any { (a, b) -> h >= a.to && h < b.from }
                 val bpm = when {
                     moving -> 96.0
-                    h in 15.0..15.7 -> 101.0
+                    h in 18.5..19.7 -> 128.0 // the gym
                     h < 9.0 -> 70.0
                     h >= 22.0 -> 72.0
                     else -> 79.0

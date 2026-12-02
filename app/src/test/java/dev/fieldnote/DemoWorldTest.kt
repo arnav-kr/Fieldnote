@@ -51,6 +51,6 @@ class DemoWorldTest {
     fun replayShowsYesterdaysTrip() {
         val day = replayDay(rows, last, zone)
         assertEquals(last, day)
-        assertTrue(rows.any { it.source == "location" && "MSRIT" in it.title && dayOf(it.start, zone) == last })
+        assertTrue(rows.any { it.source == "location" && it.title == "Gym" && dayOf(it.start, zone) == last })
     }
 }
