@@ -162,4 +162,54 @@ class ThemeAndControlsTest {
         settle(2000)
         assertTrue(c.prefs().getBoolean("sampleHistoryEnabled", false))
     }
+
+    @Test fun weekTileOpensMetricPageWithDayPickerAndCompare() {
+        app(theme = "dark")
+        repeat(40) { if (!has("This week")) { Thread.sleep(100); settle(200) } }
+        rule.onAllNodesWithContentDescription("Sleep:", substring = true).onFirst().tap()
+        assertTrue("metric page opened", has("Daily average"))
+        click("Arrival home")
+        assertTrue("compare menu lists metrics", has("Steps"))
+        click("Steps")
+        assertFalse("menu closes", has("Arrival home"))
+        // The 7 day bars are the day picker: the caption follows the tapped day.
+        rule.onAllNodesWithText("MO").onFirst().tap()
+        assertTrue("the day card follows the tapped bar", has("Compare with"))
+        back()
+        assertTrue("back to Today", has("This week"))
+    }
+
+    /** Discover keeps animating, so tap without performScrollTo (it waits for idle and never returns there). */
+    private fun press(text: String) { rule.onAllNodesWithText(text).onFirst().performClick(); settle() }
+    private fun waitFor(text: String) = repeat(40) { if (!has(text, substring = true)) { Thread.sleep(100); settle(200) } }
+
+    @Test fun discoverGoalChipsAndScienceSheet() {
+        app()
+        tab("Discover")
+        waitFor("Your goal this week")
+        press("Focus")
+        assertEquals("Make more room for focus", c.prefs().getString("goal", null))
+        waitFor("unlocks a day")
+        assertTrue("goal header follows the chip", has("unlocks a day", substring = true))
+        press("Move")
+        assertEquals("Find time to move", c.prefs().getString("goal", null))
+        waitFor("steps a day")
+        assertTrue(has("steps a day", substring = true))
+        rule.onRoot().performTouchInput { swipeUp(startY = bottom * .8f, endY = top + 80f) }; settle()
+        val chips = rule.onAllNodesWithContentDescription("The science behind this", substring = true)
+        val h = rule.onRoot().fetchSemanticsNode().size.height
+        val i = chips.fetchSemanticsNodes().indexOfFirst { it.boundsInRoot.top > 0f && it.boundsInRoot.bottom < h - 200f }
+        assertTrue("a science chip is on screen", i >= 0)
+        chips[i].performClick(); settle(2000)
+        assertTrue("science sheet opens", has("In plain words") && has("Not medical advice"))
+    }
+
+    @Test fun replayHeroOpensAndReturns() {
+        app()
+        rule.onAllNodesWithContentDescription("Replay your day").onFirst().performClick()
+        settle(2000)
+        assertFalse("left Today", has("This week"))
+        back()
+        assertTrue("back on Today", has("This week"))
+    }
 }

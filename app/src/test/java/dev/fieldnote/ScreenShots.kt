@@ -65,8 +65,13 @@ class ScreenShots {
         step("twin") { tab("Twin"); shot("$t-twin"); up(); shot("$t-twin-2") }
         step("discover") { tab("Discover"); shot("$t-discover"); up(); shot("$t-discover-2") }
         step("science") {
-            rule.onAllNodesWithContentDescription("The science behind this", substring = true).onFirst().performClick()
-            settle(1500); shot("$t-science"); back(); settle(1200)
+            val chips = rule.onAllNodesWithContentDescription("The science behind this", substring = true)
+            val h = rule.onRoot().fetchSemanticsNode().size.height
+            val i = chips.fetchSemanticsNodes().indexOfFirst { it.boundsInRoot.top > 0f && it.boundsInRoot.bottom < h - 200f }
+            chips[i].performClick()
+            settle(2000)
+            rule.onAllNodes(isRoot()).fetchSemanticsNodes().indices.forEach { r -> File(out, "dbg-$t-root$r.png").outputStream().use { rule.onAllNodes(isRoot())[r].captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) } }
+            shot("$t-science"); back(); settle(1200)
         }
         step("momo") { tab("Momo"); shot("$t-momo") }
         step("momo-chat") {
