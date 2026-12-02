@@ -7,7 +7,16 @@ import org.json.JSONObject
 
 internal class McpServer(private val context: Context, private val bridge: QueryServer) :
     NanoHTTPD("127.0.0.1", 43828) {
+    /** Local MCP requests, timed with their status for the observability dashboard (Telemetry.kt). */
     override fun serve(session: IHTTPSession): Response {
+        val began = System.nanoTime()
+        val response = runCatching { serveUntimed(session) }
+        val status = response.getOrNull()?.status?.requestStatus ?: 500
+        Telemetry.record("mcp.request", (System.nanoTime() - began) / 1_000_000, status < 400, status)
+        return response.getOrThrow()
+    }
+
+    private fun serveUntimed(session: IHTTPSession): Response {
         val headers = session.headers
         fun reject(status: Response.Status, message: String) =
             newFixedLengthResponse(status, "text/plain", message)

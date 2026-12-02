@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fieldnote · Monitoring</title><link rel="icon" href="/assets/momo.svg">
+<style>
+/* Palette and type from the app: FieldTokens.kt (LightPalette / DarkPalette, FieldType, FieldShapes) and DM Sans. */
+@font-face{font-family:"DM Sans";src:url(/assets/dm_sans.ttf) format("truetype");font-weight:100 1000;font-display:swap}
+:root{--canvas:#f4f4f7;--surface:#fff;--high:#eeeef3;--hair:#e3e3ea;--track:#e6e6ee;--ink:#111114;--muted:#5d5d66;--faint:#7c7c86;
+ --accent:#6c4dff;--soft:#efeaff;--sleep:#5b4dff;--move:#00a463;--phone:#e86f00;--heart:#eb1f62;--good:#008f55;--bad:#d81b57;--watch:#c26400;
+ --shadow:0 4px 18px rgba(27,16,96,.07),0 1px 3px rgba(0,0,0,.05)}
+:root[data-theme=dark]{--canvas:#090909;--surface:#1b1b1d;--high:#242426;--hair:#2e2e32;--track:#3a3a3f;--ink:#faf9f5;--muted:#b9bab6;--faint:#8b8c92;
+ --accent:#beb5fc;--soft:#2e2b3d;--sleep:#a6aeff;--move:#88dcba;--phone:#ffcd90;--heart:#9edde3;--good:#88dcba;--bad:#ffa2cd;--watch:#ffcd90;--shadow:none}
+*{box-sizing:border-box}html{background:var(--canvas)}
+body{margin:0;color:var(--ink);font:16px/24px "DM Sans",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 24px 40px}
+.top{display:flex;align-items:flex-start;gap:16px}
+.top img{width:56px;height:52px}
+.overline{font-size:12px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--faint)}
+h1{font-size:34px;line-height:40px;font-weight:700;margin:2px 0 4px;letter-spacing:-.3px}
+.status{color:var(--muted);font-size:15px;display:flex;align-items:center;gap:8px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--faint)}.on .dot{background:var(--steady,var(--move))}
+.side{margin-left:auto;display:flex;gap:10px;align-items:center}
+.seg{display:flex;background:var(--high);border-radius:999px;padding:3px}
+.seg button{border:0;background:none;color:var(--muted);font:600 13px "DM Sans";padding:7px 14px;border-radius:999px;cursor:pointer}
+.seg button.sel{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+.chip{font-size:13px;font-weight:600;padding:6px 12px;border-radius:999px;background:var(--high);color:var(--muted);display:flex;align-items:center;gap:7px}
+.chip.on{color:var(--good)}
+h2{font-size:22px;line-height:28px;font-weight:600;margin:30px 0 12px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:12px}
+.tile{background:var(--surface);border-radius:20px;padding:16px 18px;box-shadow:var(--shadow);border:1px solid transparent}
+:root[data-theme=dark] .tile,:root[data-theme=dark] .card{border-color:var(--hair)}
+.tile .k{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:500;color:var(--muted)}
+.tile .k i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.tile .v{font-size:28px;line-height:32px;font-weight:600;margin-top:10px;font-variant-numeric:tabular-nums}
+.tile .s{font-size:13px;color:var(--faint);margin-top:2px}
+.tile.bump .v{animation:bump .6s}@keyframes bump{40%{color:var(--accent)}}
+.row{display:grid;grid-template-columns:3fr 2fr;gap:12px}@media(max-width:900px){.row{grid-template-columns:1fr}}
+.card{background:var(--surface);border-radius:22px;padding:18px 20px;box-shadow:var(--shadow);border:1px solid transparent;min-width:0}
+.card h3{font-size:20px;line-height:26px;font-weight:650;margin:0}.card .sub{font-size:13px;color:var(--faint);margin:2px 0 12px}
+.legend{display:flex;gap:14px;font-size:13px;color:var(--muted)}.legend span::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c);margin-right:6px}
+svg{display:block;width:100%;height:180px}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:9px 4px;border-top:1px solid var(--hair);text-align:left}th{font-size:12px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--faint);border-top:0}
+.n{text-align:right;font-variant-numeric:tabular-nums}.err{color:var(--bad);font-weight:600}.mute{color:var(--faint)}
+.src{font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--high);color:var(--muted)}.src.app{background:var(--soft);color:var(--accent)}
+.log{max-height:380px;overflow:auto}.log .e{display:grid;grid-template-columns:76px 46px 1fr 72px;gap:10px;padding:8px 4px;border-top:1px solid var(--hair);font-size:14px;align-items:baseline}
+.log .e:first-child{border-top:0}.log .e.new{animation:in 1.4s}@keyframes in{from{background:var(--soft)}to{background:transparent}}
+.code{font-weight:700;font-variant-numeric:tabular-nums}.ok{color:var(--good)}.bad{color:var(--bad)}
+.who{display:block;font-size:12px;color:var(--faint)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.btn{border:1px solid var(--hair);background:var(--surface);color:var(--ink);font:600 15px "DM Sans";padding:11px 18px;border-radius:999px;cursor:pointer;min-height:44px}
+.btn:hover{background:var(--high)}.btn.primary{background:var(--ink);color:var(--canvas);border-color:var(--ink)}
+.empty{color:var(--faint);font-size:14px;padding:10px 0}
+footer{color:var(--faint);font-size:13px;margin-top:26px}a{color:var(--accent)}
+</style>
+<script>(function(){const m=localStorage.getItem('fn-theme')||'system';const d=m==='dark'||(m==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light'})()</script>
+</head><body><div class="wrap">
+<div class="top"><img src="/assets/momo.svg" alt="Momo">
+ <div><div class="overline" id="date">Monitoring</div><h1>Fieldnote monitoring</h1>
+ <div class="status" id="status"><span class="dot"></span><span id="statusText">Connecting to the collector…</span></div></div>
+ <div class="side"><span class="chip" id="live"><span class="dot"></span><span id="liveText">Offline</span></span>
+ <div class="seg" id="theme"><button data-m="system">System</button><button data-m="light">Light</button><button data-m="dark">Dark</button></div></div>
+</div>
+
+<h2>Right now</h2>
+<div class="tiles">
+ <div class="tile" id="t-rpm"><div class="k"><i style="background:var(--sleep)"></i>Requests per minute</div><div class="v">–</div><div class="s">last 60 seconds</div></div>
+ <div class="tile" id="t-total"><div class="k"><i style="background:var(--sleep)"></i>Requests</div><div class="v">–</div><div class="s">since the collector started</div></div>
+ <div class="tile" id="t-err"><div class="k"><i style="background:var(--bad)"></i>Failed requests</div><div class="v">–</div><div class="s">–</div></div>
+ <div class="tile" id="t-rate"><div class="k"><i style="background:var(--bad)"></i>Error rate</div><div class="v">–</div><div class="s">last 5 minutes</div></div>
+ <div class="tile" id="t-avg"><div class="k"><i style="background:var(--phone)"></i>Average response</div><div class="v">–</div><div class="s">last 5 minutes</div></div>
+ <div class="tile" id="t-p95"><div class="k"><i style="background:var(--phone)"></i>P95 response</div><div class="v">–</div><div class="s">–</div></div>
+ <div class="tile" id="t-dev"><div class="k"><i style="background:var(--move)"></i>Active devices</div><div class="v">–</div><div class="s">seen in the last 5 minutes</div></div>
+</div>
+
+<h2>Last 30 minutes</h2>
+<div class="row">
+ <div class="card"><h3>Traffic</h3><div class="sub">Requests each minute</div>
+  <div class="legend"><span style="--c:var(--sleep)">Succeeded</span><span style="--c:var(--bad)">Failed</span></div><svg id="rpm" viewBox="0 0 640 180" preserveAspectRatio="none"></svg></div>
+ <div class="card"><h3>Response time</h3><div class="sub">Milliseconds each minute</div>
+  <div class="legend"><span style="--c:var(--phone)">Average</span><span style="--c:var(--heart)">P95</span></div><svg id="lat" viewBox="0 0 640 180" preserveAspectRatio="none"></svg></div>
+</div>
+
+<div class="row" style="margin-top:12px">
+ <div class="card"><h3>Activity</h3><div class="sub">Every request as it arrives</div><div class="log" id="log"></div></div>
+ <div>
+  <div class="card"><h3>Devices</h3><div class="sub">Phones and clients active in the last 5 minutes</div><table><tbody id="devices"></tbody></table></div>
+  <div class="card" style="margin-top:12px"><h3>Try it</h3><div class="sub">Each button sends a real request through the gateway from this browser.</div>
+   <div class="btns"><button class="btn primary" data-go="meta">Read gateway metadata</button><button class="btn" data-go="unauth">Call MCP without a grant</button>
+   <button class="btn" data-go="missing">Open a missing page</button></div></div>
+ </div>
+</div>
+
+<h2>By action</h2>
+<div class="card"><table><thead><tr><th>Endpoint or app action</th><th>Source</th><th class="n">Requests</th><th class="n">Failed</th><th class="n">Average</th><th class="n">P95</th></tr></thead><tbody id="eps"></tbody></table></div>
+<footer>Only real gateway requests and real app actions are counted. JSON <a href="/api/stats">/api/stats</a> · Prometheus <a href="/metrics">/metrics</a> · Live stream via server-sent events · <span id="up"></span></footer>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const ms=n=>n>=1000?(n/1000).toFixed(2)+' s':Math.round(n)+' ms';
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const hm=t=>new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+const ago=t=>{const s=Math.max(0,Math.round((Date.now()-t)/1000));return s<60?s+' s ago':Math.floor(s/60)+' min ago'};
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+let snap,seen=new Set();const prev={};
+function theme(m){localStorage.setItem('fn-theme',m);const d=m==='dark'||(m==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);
+ document.documentElement.dataset.theme=d?'dark':'light';document.querySelectorAll('#theme button').forEach(b=>b.classList.toggle('sel',b.dataset.m===m));if(snap)render(snap)}
+document.querySelectorAll('#theme button').forEach(b=>b.onclick=()=>theme(b.dataset.m));theme(localStorage.getItem('fn-theme')||'system');
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>theme(localStorage.getItem('fn-theme')||'system'));
+function tile(id,v,sub){const el=$(id),val=el.querySelector('.v');if(prev[id]!==undefined&&prev[id]!==v){el.classList.remove('bump');void el.offsetWidth;el.classList.add('bump')}
+ prev[id]=v;val.textContent=v;if(sub!==undefined)el.querySelector('.s').textContent=sub}
+function axis(max,W,H,P){let g='';for(let i=0;i<=3;i++){const y=H-P-(H-P-6)*i/3;g+=`<line x1="34" x2="${W}" y1="${y}" y2="${y}" stroke="${css('--track')}" stroke-width="1"/><text x="0" y="${y+4}" fill="${css('--faint')}" font-size="11" font-family="DM Sans">${Math.round(max*i/3)}</text>`}return g}
+function bars(b){const W=640,H=180,P=20,max=Math.max(3,...b.map(x=>x.requests)),w=(W-36)/b.length;let g=axis(max,W,H,P);
+ b.forEach((x,i)=>{const X=36+i*w+2,h=(H-P-6)*x.requests/max,he=(H-P-6)*x.errors/max;
+  if(x.requests)g+=`<rect x="${X}" y="${H-P-h}" width="${w-4}" height="${h}" rx="3" fill="${css('--sleep')}"><title>${hm(x.minute)} · ${x.requests} requests, ${x.errors} failed</title></rect>`;
+  if(x.errors)g+=`<rect x="${X}" y="${H-P-he}" width="${w-4}" height="${he}" rx="3" fill="${css('--bad')}"/>`;
+  if(i%6===5)g+=`<text x="${X}" y="${H-4}" fill="${css('--faint')}" font-size="11" font-family="DM Sans">${hm(x.minute)}</text>`});$('rpm').innerHTML=g}
+function lines(b){const W=640,H=180,P=20,max=Math.max(10,...b.map(x=>x.p95Ms)),w=(W-36)/(b.length-1);let g=axis(max,W,H,P);
+ const pts=k=>b.map((x,i)=>[36+i*w,H-P-(H-P-6)*x[k]/max,x.requests]);
+ const path=k=>pts(k).map((p,i)=>`${i?'L':'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join('');
+ g+=`<path d="${path('p95Ms')}" fill="none" stroke="${css('--heart')}" stroke-width="2" stroke-linejoin="round"/><path d="${path('avgMs')}" fill="none" stroke="${css('--phone')}" stroke-width="2.5" stroke-linejoin="round"/>`;
+ pts('avgMs').forEach(p=>{if(p[2])g+=`<circle cx="${p[0]}" cy="${p[1]}" r="3" fill="${css('--phone')}"/>`});$('lat').innerHTML=g}
+function render(s){snap=s;const f=s.lastFiveMinutes;
+ tile('t-rpm',String(s.requestsPerMinute));tile('t-total',String(s.totals.requests));tile('t-err',String(s.totals.errors),`${f.errors} in the last 5 minutes`);
+ tile('t-rate',f.errorRate+'%');tile('t-avg',ms(f.avgMs));tile('t-p95',ms(f.p95Ms),`P99 ${ms(f.p99Ms)} · last 5 minutes`);tile('t-dev',String(s.activeDevices));
+ $('t-rate').querySelector('.v').style.color=f.errorRate>20?css('--bad'):f.errorRate>5?css('--watch'):'';
+ bars(s.buckets);lines(s.buckets);
+ $('devices').innerHTML=s.devices.map(d=>`<tr><td>${esc(d.device)}</td><td><span class="src ${d.source}">${d.source==='app'?'App':'Gateway'}</span></td><td class="n mute">${ago(d.lastSeen)}</td></tr>`).join('')||'<tr><td class="empty">No devices in the last 5 minutes.</td></tr>';
+ $('eps').innerHTML=s.endpoints.map(e=>`<tr><td>${esc(e.endpoint)}</td><td><span class="src ${e.source}">${e.source==='app'?'App':'Gateway'}</span></td><td class="n">${e.requests}</td><td class="n ${e.errors?'err':''}">${e.errors}</td><td class="n">${ms(e.avgMs)}</td><td class="n">${ms(e.p95Ms)}</td></tr>`).join('')||'<tr><td class="empty" colspan="6">Waiting for the first request.</td></tr>';
+ const fresh=new Set();$('log').innerHTML=s.recent.map(r=>{const k=r.ts+'|'+r.endpoint+'|'+r.device+'|'+r.ms;fresh.add(k);
+  return `<div class="e ${seen.size&&!seen.has(k)?'new':''}"><span class="mute">${new Date(r.ts).toLocaleTimeString()}</span><span class="code ${r.failed?'bad':'ok'}">${r.status||(r.failed?'ERR':'OK')}</span><span>${esc(r.endpoint)}${r.detail?' <span class="mute">· '+esc(r.detail)+'</span>':''}<span class="who">${esc(r.device)}</span></span><span class="n">${ms(r.ms)}</span></div>`}).join('')||'<div class="empty">Waiting for the first request.</div>';seen=fresh;
+ $('date').textContent=new Date(s.now).toLocaleDateString([],{weekday:'long',day:'numeric',month:'long'});
+ $('statusText').textContent=`Live · ${s.requestsPerMinute} requests in the last minute · updated ${new Date(s.now).toLocaleTimeString()}`;
+ $('up').textContent='Collector running since '+new Date(s.startedAt).toLocaleString()}
+function connect(){const es=new EventSource('/api/stream');
+ es.onopen=()=>{$('live').classList.add('on');$('status').classList.add('on');$('liveText').textContent='Live'};
+ es.onmessage=e=>render(JSON.parse(e.data));
+ es.onerror=()=>{$('live').classList.remove('on');$('status').classList.remove('on');$('liveText').textContent='Reconnecting';$('statusText').textContent='Lost the collector, reconnecting…'}}
+connect();
+const go={meta:()=>fetch('/.well-known/oauth-protected-resource/mcp'),
+ unauth:()=>fetch('/mcp',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"jsonrpc":"2.0","id":1,"method":"tools/list"}'}),
+ missing:()=>fetch('/missing-page',{method:'POST'})};
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go[b.dataset.go]());
+</script></body></html>

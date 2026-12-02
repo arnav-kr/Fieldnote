@@ -176,6 +176,12 @@ fun Fieldnote(notification: Int, startBridge: () -> Unit) {
     var examples by remember { mutableStateOf(emptyList<Event>()) }
     LaunchedEffect(Unit) { examples = withContext(Dispatchers.Default) { sampleHistory(System.currentTimeMillis()) } }
     var tab by rememberSaveable { mutableStateOf("Now") }
+    // Screen opens for the observability dashboard: time from switching tab to the first drawn frame.
+    LaunchedEffect(tab) {
+        val began = System.nanoTime()
+        withFrameNanos { }
+        Telemetry.record("screen." + tab, (System.nanoTime() - began) / 1_000_000, true, 200)
+    }
     var selectedWeek by rememberSaveable { mutableIntStateOf(0) }
     var settings by rememberSaveable { mutableStateOf(false) }
     var firstSetup by rememberSaveable { mutableStateOf(false) }

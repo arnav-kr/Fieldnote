@@ -17,6 +17,8 @@ internal object JournalRefresh {
         val c=context.applicationContext
         status.value=RefreshStatus(true,"Checking sources…")
         scope.launch {
+            val began=System.nanoTime()
+            var failedSync=false
             val results=mutableListOf<String>()
             try{
                 if(Health.permissions.any{c.allowed(it)}){
@@ -38,8 +40,11 @@ internal object JournalRefresh {
                         if(it is TimeoutCancellationException)"Google timed out" else it.localizedMessage?:"Google unavailable"
                     })
                 }
-            }catch(e:Exception){results+=e.localizedMessage?:"Sync interrupted"}
-            finally{status.value=RefreshStatus(false,results.joinToString(" · ").ifBlank{"Connect a source to sync."})}
+            }catch(e:Exception){failedSync=true;results+=e.localizedMessage?:"Sync interrupted"}
+            finally{
+                Telemetry.record("sync",(System.nanoTime()-began)/1_000_000,!failedSync,if(failedSync)500 else 200,"${results.size} sources")
+                status.value=RefreshStatus(false,results.joinToString(" · ").ifBlank{"Connect a source to sync."})
+            }
         }
     }
 }

@@ -18,14 +18,15 @@ async function body(request, limit) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
-export function gateway(config, authorize) {
+/** The gateway's request handler, so it can be mounted behind observability middleware (see observe.mjs). */
+export function gatewayHandler(config, authorize) {
   let poll;
   let pending;
   function json(response, status, value) {
     response.writeHead(status, {'Content-Type':'application/json', 'Cache-Control':'no-store'});
     response.end(value === undefined ? undefined : JSON.stringify(value));
   }
-  return createServer(async (req, res) => {
+  return async (req, res) => {
     try {
       const path = req.url;
       const auth = req.headers.authorization || '';
@@ -74,7 +75,12 @@ export function gateway(config, authorize) {
     } catch {
       if (!res.headersSent) json(res,400,{error:'Request failed'});
     }
-  });
+  };
+}
+
+export function gateway(config, authorize, observe) {
+  const handler = gatewayHandler(config, authorize);
+  return createServer(observe ? observe(handler) : handler);
 }
 
 export function permits(claims, config) {

@@ -118,12 +118,22 @@ internal fun correctedMomentDescriptions(rows: List<Event>, asOf: Long): (Event)
     }
 }
 
+/** Momo's whole reply, timed for the observability dashboard (Telemetry.kt). */
 fun answer(
     c: Context,
     q: String,
     rows: List<Event>,
     previous: List<Triple<String, String, List<Long>>>,
     focused: Event? = null,
+    onText: (String) -> Unit,
+): Insight = Telemetry.timed("momo.reply", c.provider().name) { answerUntimed(c, q, rows, previous, focused, onText) }
+
+private fun answerUntimed(
+    c: Context,
+    q: String,
+    rows: List<Event>,
+    previous: List<Triple<String, String, List<Long>>>,
+    focused: Event?,
     onText: (String) -> Unit,
 ): Insight {
     // Guardrails first (MomoGuard.kt): crisis, emergency and misuse never reach a model.
