@@ -48,7 +48,7 @@ private fun rememberDiscover(rows: List<Event>, goal: Goal, demo: Boolean): Disc
         value = withContext(Dispatchers.Default) {
             val zone = ZoneId.systemDefault()
             val today = if (demo) LocalDate.now().minusDays(1) else lastCompleteDay(System.currentTimeMillis(), zone)
-            val events = if (demo) discoverSampleEvents(today, zone) else rows
+            val events = rows
             val days = dailySignals(events, dayRange(today.minusDays(27), today), zone)
             val values = days.indices.map { goalValue(goal, events, days, it, zone) }
             val last = values.indexOfLast { it != null }
@@ -80,7 +80,9 @@ internal fun DiscoverBody(rows: List<Event>, prefs: SharedPreferences, demo: Boo
     if (d == null) { Caption("Looking through your days…"); return }
     GoalHeader(d)
     if (d.levers.isNotEmpty()) LeverChart(d)
-    PlanCard(d, prefs)
+    // A plan only when there is a pattern to base it on; with no data the AI's starter ideas take its place.
+    if (d.levers.isNotEmpty() || d.gateways.any { it.longNights * 2 > it.nights }) PlanCard(d, prefs)
+    AiIdeasCard(d, prefs)
     val cards = buildList<@Composable () -> Unit> {
         add { GatewayCard(d.gateways) }
         add { NextDayCard(d.nextDay) }
@@ -102,7 +104,7 @@ private fun GoalHeader(d: DiscoverData) {
     }
     Surface(shape = RoundedCornerShape(22.dp), color = Panel) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Caption("Your goal this week")
+            Caption(when (d.goal) { Goal.FOCUS -> "Your focus this week · fewer unlocks is better"; Goal.SLEEP -> "Your sleep this week"; Goal.MOVE -> "Your steps this week" })
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(big, fontSize = 40.sp, fontWeight = FontWeight.Bold, color = Lilac)
                 Text("  $unit", Modifier.padding(bottom = 8.dp), color = Muted)

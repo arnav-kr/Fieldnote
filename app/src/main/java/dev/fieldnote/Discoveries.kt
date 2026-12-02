@@ -163,7 +163,7 @@ fun hourText(h: Int) = when { h == 0 -> "12 am"; h < 12 -> "$h am"; h == 12 -> "
  * start with Instagram run long, ones that start with WhatsApp don't; short nights follow long Instagram nights and
  * bring ~30% more unlocks and slightly more steps the next day; days with a morning walk have longer phone-free stretches.
  */
-fun discoverSampleEvents(lastDay: LocalDate, zone: ZoneId, days: Int = 28, seed: Long = 3): List<Event> {
+fun discoverSampleEvents(lastDay: LocalDate, zone: ZoneId, days: Int = 28, seed: Long = 3, driftDays: Int = 0): List<Event> {
     val rnd = Random(seed)
     val out = mutableListOf<Event>()
     var shortBefore = false
@@ -172,8 +172,10 @@ fun discoverSampleEvents(lastDay: LocalDate, zone: ZoneId, days: Int = 28, seed:
         val day = lastDay.minusDays((days - 1 - i).toLong())
         val w = dayWindow(day, zone)
         val at = { hour: Double -> w.first + ((hour - DAY_STARTS_AT_HOUR) * 60 * MIN).toLong() }
-        val walk = rnd.nextDouble() < 0.55
-        val tired = shortBefore
+        // driftDays: the last few days slide (long late nights, short sleep, no walks) for the twin to catch.
+        val drift = i >= days - driftDays
+        val walk = rnd.nextDouble() < 0.55 && !drift
+        val tired = shortBefore || drift
         // Morning: wake, sometimes social apps straight away, sometimes a walk.
         val wake = wakeAt ?: at(6.5)
         val socialMorning = !walk && rnd.nextDouble() < 0.6
@@ -187,14 +189,14 @@ fun discoverSampleEvents(lastDay: LocalDate, zone: ZoneId, days: Int = 28, seed:
             if (h in setOf(10, 14, 16, 19)) { val s = at(h + .3); out += Event("app", s, s + (8 + rnd.nextInt(12)) * MIN, listOf("WhatsApp", "YouTube", "Instagram", "Chrome")[rnd.nextInt(4)]) }
         }
         // Daytime steps: a little MORE after a short night (the sleep-movement trade-off, Leota 2025).
-        repeat(10) { b -> val s = at(11.0 + b); out += Event("steps", s, s + 5 * MIN - 1, "Steps", (if (tired) 520.0 else 440.0) + rnd.nextInt(80), "sample") }
+        repeat(10) { b -> val s = at(11.0 + b); out += Event("steps", s, s + 5 * MIN - 1, "Steps", (if (drift) 260.0 else if (tired) 520.0 else 440.0) + rnd.nextInt(80), "sample") }
         // Late night: who opens it decides how long it runs.
-        val opener = listOf("Instagram", "Instagram", "WhatsApp", "YouTube", "WhatsApp")[rnd.nextInt(5)]
-        val minutes = when (opener) { "Instagram" -> if (rnd.nextDouble() < 0.75) 55 + rnd.nextInt(30) else 20; "YouTube" -> 18 + rnd.nextInt(22); else -> 8 + rnd.nextInt(10) }
+        val opener = if (drift) "Instagram" else listOf("Instagram", "Instagram", "WhatsApp", "YouTube", "WhatsApp")[rnd.nextInt(5)]
+        val minutes = if (drift) 85 + rnd.nextInt(20) else when (opener) { "Instagram" -> if (rnd.nextDouble() < 0.75) 55 + rnd.nextInt(30) else 20; "YouTube" -> 18 + rnd.nextInt(22); else -> 8 + rnd.nextInt(10) }
         val ls = at(23.0 + rnd.nextDouble() * .4)
         out += Event("app", ls, ls + minutes * MIN, opener)
         val bed = ls + (minutes + 10) * MIN
-        val sleep = (if (minutes >= 45) 5.4 else 7.0) + (rnd.nextDouble() - .5) * .6
+        val sleep = if (drift) 4.9 + rnd.nextDouble() * .4 else (if (minutes >= 45) 5.4 else 7.0) + (rnd.nextDouble() - .5) * .6
         out += Event("sleep", bed, bed + (sleep * 60 * MIN).toLong(), "Sleep", detail = "sample")
         shortBefore = sleep < 6.0
         wakeAt = bed + (sleep * 60 * MIN).toLong()

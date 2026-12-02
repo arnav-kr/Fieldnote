@@ -119,6 +119,13 @@ private val shortDate=DateTimeFormatter.ofPattern("MMM d")
                 null->"Looking through your days…"
             },style=FieldType.body(),color=FieldColors.Muted)
         }
+        // The goal, visible: it decides what Discover counts as a better day, what Momo suggests and which changes come first.
+        if(goal.isNotBlank())Surface(onClick={open("Patterns")},shape=RoundedCornerShape(18.dp),color=Panel){
+            Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically){
+                Column(Modifier.weight(1f)){Text("YOUR GOAL",style=FieldType.overline(),color=FieldColors.Faint);Text(goal,fontWeight=FontWeight.SemiBold)}
+                Text("What helps  →",color=Lilac,fontWeight=FontWeight.SemiBold)
+            }
+        }
         if(!demo)Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(FieldSpace.s)){
             FilterChip(selected=false,onClick={JournalRefresh.request(context)},enabled=!sync.running,label={Text(if(sync.running)"Syncing…" else "Sync now",style=FieldType.meta())},shape=FieldShapes.Pill,modifier=Modifier.heightIn(min=48.dp))
             if(sync.message.isNotBlank())Text(sync.message,style=FieldType.meta(),color=FieldColors.Faint)
@@ -279,6 +286,15 @@ private val shortDate=DateTimeFormatter.ofPattern("MMM d")
                     SettingRow("In my own words"){custom=true}
                 }
                 if(custom){FieldInput("Your goal",draft){draft=it};FieldAction("Save goal",{commit(draft.trim())},enabled=draft.isNotBlank())}
+                Caption("What your goal changes")
+                Column(Modifier.background(Panel,RoundedCornerShape(22.dp)).padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                    listOf("Today" to "Shows your goal at the top, with a link to what helps.",
+                        "Discover" to "Decides what counts as a better day (fewer unlocks, more sleep or more steps) and builds your plan from it.",
+                        "Momo" to "Talks about your goal first and aims its suggestions at it.",
+                        "Twin" to "Lists the changes linked to your goal first. The drift alarm still watches everything.").forEach{(where,what)->
+                        Row{Text(where,Modifier.width(76.dp),fontWeight=FontWeight.SemiBold);Text(what,color=Muted)}
+                    }
+                }
             }
             "Theme"->ThemePicker()
             else->{

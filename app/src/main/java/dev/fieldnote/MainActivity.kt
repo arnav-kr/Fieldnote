@@ -172,7 +172,9 @@ fun Fieldnote(notification: Int, startBridge: () -> Unit) {
     val scope = rememberCoroutineScope()
     var welcome by rememberSaveable { mutableStateOf(!p.getBoolean("welcome", false)) }
     var demo by rememberSaveable { mutableStateOf(p.getBoolean("sampleHistoryEnabled",false)) }
-    var examples by remember { mutableStateOf(sampleHistory(System.currentTimeMillis())) }
+    // Built off the main thread: 28 days of sample records take a moment.
+    var examples by remember { mutableStateOf(emptyList<Event>()) }
+    LaunchedEffect(Unit) { examples = withContext(Dispatchers.Default) { sampleHistory(System.currentTimeMillis()) } }
     var tab by rememberSaveable { mutableStateOf("Now") }
     var selectedWeek by rememberSaveable { mutableIntStateOf(0) }
     var settings by rememberSaveable { mutableStateOf(false) }
@@ -192,7 +194,7 @@ fun Fieldnote(notification: Int, startBridge: () -> Unit) {
     fun inform(s: String) {
         scope.launch { snack.showSnackbar(s) }
     }
-    LaunchedEffect(revision, demo) {
+    LaunchedEffect(revision, demo, examples.size) {
         var version = -1L
         while (true) {
             val now = System.currentTimeMillis()

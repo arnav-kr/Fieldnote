@@ -98,7 +98,7 @@ internal fun rememberNormalSummary(rows: List<Event>, goal: String, demo: Boolea
         fun build(read: Pair<Signal, Set<Signal>>?) =
             if (demo) {
                 val long = dailySignals(longSampleEvents(today, zone), dayRange(today.minusDays(TREND_PAST_TO - 1L), today), zone)
-                normalSummary(driftSampleEvents(today, zone), goal, today, zone, read).copy(trends = longTrends(long))
+                normalSummary(rows, goal, today, zone, read).copy(trends = longTrends(long))
             } else normalSummary(rows, goal, today, zone, read) // the app loads 30 days: too short for the long check
         // Show the card straight away with the word-based goal reading; never wait on the AI for it.
         value = SummaryCache.get(key) ?: withContext(Dispatchers.Default) { build(null) }.also { SummaryCache.put(key, it) }
