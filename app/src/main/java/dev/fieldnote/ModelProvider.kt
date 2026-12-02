@@ -147,8 +147,15 @@ fun modelReply(c: Context, provider: Provider, model: String, messages: JSONArra
                planning: Boolean, stopWhen: ((String) -> Boolean)? = null, onText: (String) -> Unit): String = modelRequest(c, provider, model, messages, planning,
     c.prefs().getString("endpoint", "http://127.0.0.1:11434").orEmpty(), c.prefs().getString("credential", "").orEmpty(), stopWhen, onText)
 
+/** Every AI call, timed per provider for the observability dashboard (Telemetry.kt). */
 internal fun modelRequest(c: Context, provider: Provider, model: String, messages: JSONArray,
-    planning: Boolean, base: String, credential: String, stopWhen: ((String) -> Boolean)? = null, onText: (String) -> Unit): String {
+    planning: Boolean, base: String, credential: String, stopWhen: ((String) -> Boolean)? = null, onText: (String) -> Unit): String =
+    Telemetry.timed(if (planning) "ai.plan" else "ai.chat", provider.name) {
+        modelRequestUntimed(c, provider, model, messages, planning, base, credential, stopWhen, onText)
+    }
+
+private fun modelRequestUntimed(c: Context, provider: Provider, model: String, messages: JSONArray,
+    planning: Boolean, base: String, credential: String, stopWhen: ((String) -> Boolean)?, onText: (String) -> Unit): String {
 
     val turns = (0 until messages.length()).map(messages::getJSONObject)
     if (provider == Provider.DEVICE) {
@@ -269,7 +276,10 @@ fun warmUpDeviceModel(c: Context) {
     if (!file.isFile) return
     Thread({ runCatching { synchronized(deviceEngineLock) { deviceEngine(c.applicationContext, file) } } }, "Momo warm-up").apply { isDaemon = true }.start()
 }
-internal fun availableModels(provider:Provider,base:String,key:String):List<String>{
+internal fun availableModels(provider:Provider,base:String,key:String):List<String> =
+    Telemetry.timed("ai.models",provider.name){availableModelsUntimed(provider,base,key)}
+
+private fun availableModelsUntimed(provider:Provider,base:String,key:String):List<String>{
     val endpoint=when(provider){
         Provider.OLLAMA,Provider.OPENAI,Provider.GROQ,Provider.CEREBRAS->{
             val checked=modelEndpoint(provider,base,"probe")

@@ -85,13 +85,13 @@ fun ModelSettings(inform: (String) -> Unit) {
     if (provider.isCloud) {
         FieldChoice("What Momo's AI can see",level.label,ShareLevel.entries.map{it.label},{label->
             val chosen=ShareLevel.entries.first{it.label==label}
-            if(chosen==ShareLevel.OFF){level=chosen;p.edit().putString("aiShare",chosen.name).apply()}
+            if(chosen==ShareLevel.OFF){level=chosen;p.edit().putString("aiShare",chosen.name).apply();Telemetry.record("settings.ai_sharing",0,true,200,chosen.name)}
             else {afterConsent=null;askConsent=true}
         })
         Caption(level.explain)
     }
     if (askConsent) ShareConsentDialog(provider, level, onDismiss = { askConsent = false }) { chosen ->
-        level = chosen; p.edit().putString("aiShare", chosen.name).apply(); askConsent = false
+        level = chosen; p.edit().putString("aiShare", chosen.name).apply(); Telemetry.record("settings.ai_sharing", 0, true, 200, chosen.name); askConsent = false
         afterConsent?.invoke(); afterConsent = null
     }
     when (provider) {

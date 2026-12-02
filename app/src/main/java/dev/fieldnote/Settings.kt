@@ -181,8 +181,8 @@ fun ConnectionsScreen(
             FieldBack(leaveSettings)
             Text("Settings",style=MaterialTheme.typography.headlineLarge)
             Column(Modifier.background(Panel,androidx.compose.foundation.shape.RoundedCornerShape(22.dp))){
-                listOf("Momo on Home","Check-ins","Connected sources","How Momo answers","Data and sharing","Appearance").forEachIndexed { i,label->
-                    if(i>0)HorizontalDivider();SettingRow(label,icon=listOf(R.drawable.momo,R.drawable.nav_patterns,R.drawable.nav_home,R.drawable.nav_ask,R.drawable.nav_you,R.drawable.nav_patterns_fill)[i]){navigate(label)}
+                listOf("Momo on Home","Check-ins","Connected sources","How Momo answers","Data and sharing","Appearance","Monitoring").forEachIndexed { i,label->
+                    if(i>0)HorizontalDivider();SettingRow(label,icon=listOf(R.drawable.momo,R.drawable.nav_patterns,R.drawable.nav_home,R.drawable.nav_ask,R.drawable.nav_you,R.drawable.nav_patterns_fill,R.drawable.nav_home)[i]){navigate(label)}
                 }
             }
             return@Column
@@ -460,6 +460,14 @@ fun ConnectionsScreen(
         Row(verticalAlignment=Alignment.CenterVertically) {
             Text("Show Momo’s note on Home",Modifier.weight(1f));FieldSwitch(showMomo,{showMomo=it;p.edit().putBoolean("showMomoNote",it).apply()})
         }
+        }
+        if (section == "Monitoring") {
+        Heading("Monitoring")
+        Caption("Send timings of app actions (Momo replies, AI calls, syncs, screen opens, setting changes) to your observability dashboard. Only action names, durations and outcomes are sent with a random install ID, never messages or health data. Leave blank to turn off.")
+        var collector by remember { mutableStateOf(p.getString("collectorUrl","").orEmpty()) }
+        FieldInput("Collector URL (https://…)",collector){ collector=it.trim(); p.edit().putString("collectorUrl",collector).apply() }
+        Caption("Install ID: " + Telemetry.installId(c))
+        FieldTextAction(onClick = { Telemetry.record("settings.monitoring_test", 0, true, 200, "test event") }, enabled = collector.startsWith("http")) { Text("Send test event") }
         }
         if (section == "Appearance") {
         Heading("Appearance")
