@@ -10,6 +10,9 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -117,6 +120,28 @@ class ScreenShots {
         start(sample = true, theme = "light")
         c.prefs().saveGoal("Sleep before midnight on weekdays")
         tab("Discover"); shot("light-discover-custom")
+    }
+    private fun small() { rule.onRoot().performTouchInput { swipeUp(startY = bottom * .75f, endY = bottom * .4f, durationMillis = 600) }; settle(1200) }
+    @Test fun heartCard() {
+        for (t in listOf("light")) {
+            FieldAppearance.mode = t
+            val rows = sampleHistory(System.currentTimeMillis())
+            val s = normalSummary(rows, "", dayOf(System.currentTimeMillis(), java.time.ZoneId.systemDefault()).minusDays(1), java.time.ZoneId.systemDefault())
+            rule.mainClock.autoAdvance = false
+            if (t == "light") rule.setContent { FieldTheme { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.background(androidx.compose.ui.graphics.Color(0xffeeeef2)).padding(16.dp)) { HeartNormalCard(s, rows) } } }
+            settle(800); shot("$t-heart")
+        }
+    }
+    @Test fun twinAndPlans() {
+        start(sample = true, theme = "light")
+                tab("Discover")
+        for (chip in listOf("Move", "Focus", "Sleep")) {
+            rule.onNodeWithText(chip).performClick(); settle(2000)
+            repeat(4) { i -> shot("light-plan-$chip-$i"); small() }
+            rule.onRoot().performTouchInput { swipeDown(startY = top + 100f, endY = bottom * .9f) }; settle(800)
+            rule.onRoot().performTouchInput { swipeDown(startY = top + 100f, endY = bottom * .9f) }; settle(800)
+            rule.onRoot().performTouchInput { swipeDown(startY = top + 100f, endY = bottom * .9f) }; settle(800)
+        }
     }
     @Test fun light() = tour("light")
     @Test fun dark() = tour("dark")

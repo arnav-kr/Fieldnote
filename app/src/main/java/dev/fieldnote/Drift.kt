@@ -285,3 +285,25 @@ fun formatAmount(amount: Double, signal: Signal): String =
         Signal.RESTING_HR -> "${amount.toInt()} bpm"
         else -> "${amount.toInt()} min"
     }
+
+/* ---------------------------------------------------------------- resting heart rate against its own normal */
+
+/** One day of resting heart rate with the normal it was judged against (the 14 days before it). */
+data class HeartDay(val day: LocalDate, val bpm: Double, val normal: Normal?) {
+    val low get() = normal?.let { it.mean - it.spread }
+    val high get() = normal?.let { it.mean + it.spread }
+    /** Above the band in the worse direction (the same 1-spread test the drift score uses). */
+    val above get() = normal != null && (bpm - normal.mean) / normal.spread >= 1.0
+}
+
+/** The resting-HR story: the series, the latest day, its normal band, and how many days in a row it sat above the band. */
+data class HeartBaseline(val series: List<HeartDay>, val latest: HeartDay, val normal: Normal, val daysAbove: Int, val readings: Int)
+
+/** Built from the same `dailySignals` and `normalBefore` the Twin's drift alarm uses. Null until a normal exists. */
+fun heartBaseline(days: List<DaySignals>, readings: Int = 0): HeartBaseline? {
+    val series = days.indices.mapNotNull { i -> days[i].values[Signal.RESTING_HR]?.let { HeartDay(days[i].day, it, normalBefore(days, i, Signal.RESTING_HR)) } }
+    val latest = series.lastOrNull() ?: return null
+    val normal = latest.normal ?: return null
+    val above = series.asReversed().takeWhile { it.above }.size
+    return HeartBaseline(series, latest, normal, above, readings)
+}

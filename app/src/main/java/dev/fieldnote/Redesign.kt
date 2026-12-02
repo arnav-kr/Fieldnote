@@ -128,7 +128,7 @@ internal fun ScienceChip(sc: Science, modifier: Modifier = Modifier) {
             listOf("In plain words" to sc.plain, "What we measured" to sc.measured, "What studies found" to sc.found, "What this can't tell you" to sc.limits).forEach { (h, b) ->
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { Text(h, color = Lilac, style = MaterialTheme.typography.labelLarge); Text(b) }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("${sc.evidence.label} evidence", Modifier.border(1.dp, Hairline, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium)
                 Text("Not medical advice", Modifier.border(1.dp, Hairline, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium, color = Muted)
             }
@@ -289,9 +289,69 @@ internal fun TwinPage(rows: List<Event>, prefs: SharedPreferences, demo: Boolean
             Caption("Pink inside green = less than usual. Pink outside = more than usual. Bold = clearly off your normal.")
             ScienceChip(Sciences.TWIN)
         }
+        HeartNormalCard(s, rows)
         DriftHistory(s, rewind)
         YourNormalCard(rows, goal, demo, rewind)
         Spacer(Modifier.height(12.dp))
+    }
+}
+
+/** Resting heart rate against its own 14-day normal: the band, today's value, a sparkline and the drift flag. */
+@Composable
+internal fun HeartNormalCard(s: NormalSummary, rows: List<Event>) {
+    val pal = LocalFieldPalette.current
+    val since = s.days.firstOrNull()?.day?.let { dayWindow(it, java.time.ZoneId.systemDefault()).first } ?: 0L
+    val readings = remember(rows, since) { rows.count { it.source == "heart" && it.start >= since } }
+    val hb = remember(s, readings) { heartBaseline(s.days, readings) } ?: return
+    val n = hb.normal; val now = hb.latest
+    val off = now.above
+    val tone = if (off) pal.drift else pal.steady
+    val fmt = java.time.format.DateTimeFormatter.ofPattern("d MMM")
+    InsightCard(Modifier.semantics { contentDescription = "Resting heart rate ${now.bpm.roundToInt()} bpm, normal ${(n.mean - n.spread).roundToInt()} to ${(n.mean + n.spread).roundToInt()}" }) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Caption("Your heart's normal")
+            Text(if (off) "Above normal · ${hb.daysAbove} ${if (hb.daysAbove == 1) "day" else "days"}" else "Within normal",
+                Modifier.background(tone, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp),
+                color = FieldColors.OnStatus, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+        }
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text("${n.mean.roundToInt()}", fontSize = 40.sp, fontWeight = FontWeight.Bold)
+            Text(" bpm resting", Modifier.padding(bottom = 7.dp), color = Muted)
+        }
+        Text("Your normal, learned from ${n.days} nights in the last $BASELINE_DAYS days. Usual band ${(n.mean - n.spread).roundToInt()}–${(n.mean + n.spread).roundToInt()} bpm.", color = Muted)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Last night (${now.day.plusDays(1).format(fmt)})", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+            Text("${now.bpm.roundToInt()} bpm", color = tone, fontWeight = FontWeight.Bold)
+            Text("  ·  " + (if (now.bpm >= n.mean) "+" else "−") + "${kotlin.math.abs(now.bpm - n.mean).roundToInt()} vs normal", color = Muted)
+        }
+        val pts = hb.series.takeLast(21)
+        val measurer = rememberTextMeasurer()
+        Canvas(Modifier.fillMaxWidth().height(110.dp)) {
+            val lo = minOf(pts.minOf { it.bpm }, pts.mapNotNull { it.low }.minOrNull() ?: 99.0) - 2
+            val hi = maxOf(pts.maxOf { it.bpm }, pts.mapNotNull { it.high }.maxOrNull() ?: 0.0) + 2
+            val bottom = size.height - 14.dp.toPx()
+            fun x(i: Int) = if (pts.size == 1) size.width / 2 else i * size.width / (pts.size - 1)
+            fun y(v: Double) = (bottom * (1 - (v - lo) / (hi - lo))).toFloat()
+            // Each day's own normal band (it moves as the 14-day window moves), shaded.
+            val band = Path()
+            val banded = pts.indices.filter { pts[it].normal != null }
+            if (banded.size > 1) {
+                banded.forEachIndexed { k, i -> if (k == 0) band.moveTo(x(i), y(pts[i].high!!)) else band.lineTo(x(i), y(pts[i].high!!)) }
+                banded.reversed().forEach { i -> band.lineTo(x(i), y(pts[i].low!!)) }
+                band.close(); drawPath(band, pal.steady.copy(alpha = .18f))
+            }
+            val line = Path()
+            pts.forEachIndexed { i, d -> if (i == 0) line.moveTo(x(i), y(d.bpm)) else line.lineTo(x(i), y(d.bpm)) }
+            drawPath(line, pal.muted, style = Stroke(2.dp.toPx()))
+            pts.forEachIndexed { i, d -> drawCircle(if (d.above) pal.drift else pal.steady, if (i == pts.lastIndex) 5.dp.toPx() else 3.dp.toPx(), Offset(x(i), y(d.bpm))) }
+            val st = TextStyle(color = pal.muted, fontSize = 10.sp)
+            drawText(measurer, pts.first().day.format(fmt), Offset(0f, size.height - 13.dp.toPx()), style = st)
+            val end = measurer.measure(pts.last().day.format(fmt), st)
+            drawText(end, topLeft = Offset(size.width - end.size.width, size.height - 13.dp.toPx()))
+        }
+        Caption("Green band = your normal for that night. Pink dots = above it. Lowest 30-min average while asleep, from ${hb.readings} heart readings in 28 days.")
+        if (off && hb.daysAbove >= 2) Text("Your resting heart rate has sat above your normal for ${hb.daysAbove} nights. That alone is not a diagnosis; it often tracks stress, short sleep or getting ill. It is one of the signals behind your Twin's drift.", style = MaterialTheme.typography.bodySmall)
+        ScienceChip(Sciences.RESTING_HR)
     }
 }
 
@@ -584,12 +644,12 @@ internal fun ReplayHero(rows: List<Event>, shownDay: java.time.LocalDate, open: 
                 }
             }
             Row(Modifier.fillMaxWidth()) { listOf("4 am", "10 am", "4 pm", "10 pm", "4 am").forEachIndexed { i, t -> Text(t, style = FieldType.meta(), color = soft); if (i < 4) Spacer(Modifier.weight(1f)) } }
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 listOf(SleepColor to "Sleep", PhoneColor to "Phone", MoveColor to "Moving", HeartColor to "Heart").forEach { (c, n) ->
                     Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(8.dp).background(c, CircleShape)); Text(" $n", style = MaterialTheme.typography.labelMedium, color = soft) }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(FieldSpace.s)) {
+            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(FieldSpace.s), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOfNotNull(if (apps > 0) "$apps app sessions" to PhoneColor else null, if (places > 0) "$places places" to MoveColor else null,
                     if (hearts.isNotEmpty()) "${hearts.size} heart readings" to HeartColor else null).forEach { (t, col) -> FieldPill(t, if (pal.light) onHero else col) }
             }

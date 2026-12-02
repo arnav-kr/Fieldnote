@@ -74,7 +74,16 @@ internal fun sampleHistory(now: Long, zone: ZoneId = ZoneId.systemDefault()): Li
         val wake = (if (weekend && !examNight) 7.2 else 6.75) + r.nextGaussian() * 0.12
         day0 += Event("sleep", at(bed), at(wake), "Sleep", 0.0, "Sample watch")
         var sh = bed + 0.25
-        while (sh < wake) { day0 += Event("heart", at(sh), at(sh), "Heart rate", (if (examNight) 61.0 else 55.0) + r.nextInt(3), "Sample watch"); sh += 1.0 / 6 }
+        // Overnight heart rate: settles from ~6 bpm above resting to its low in the small hours, every 10 minutes. The
+        // nightly resting level wanders a little (±1-2 bpm, a touch higher after a late night) and climbs through exam
+        // week, so the Twin's 14-day band is honest. Its own Random keeps the rest of the day identical.
+        val hr = Random(day.toEpochDay() * 104729)
+        val resting = 55.5 + hr.nextGaussian() * 0.6 + (if (lateNight && !examNight) 0.5 else 0.0) +
+            (if (examNight) doubleArrayOf(8.0, 7.5, 7.0, 6.5, 6.0)[offset.toInt()] else 0.0)
+        while (sh < wake) {
+            val settle = 6.0 * kotlin.math.exp(-(sh - bed) / 1.3) + (if (sh > wake - 0.6) 3.0 else 0.0)
+            day0 += Event("heart", at(sh), at(sh), "Heart rate", (resting + settle + hr.nextGaussian() * 1.2).roundToInt().toDouble(), "Sample watch"); sh += 1.0 / 6
+        }
 
         // The day's plan: stays at places joined by trips.
         data class Stay(val place: SamplePlace, val from: Double, val to: Double)

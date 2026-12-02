@@ -223,9 +223,10 @@ internal fun YourNormalCard(rows: List<Event>, goal: String, demo: Boolean, rewi
                         thinking -> Text("Reading your answer…", color = Muted)
                         else -> {
                             Text("Anything going on these days? Tell me in your own words, in any language.")
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf("Exams", "Unwell", "Travel", "Nothing").forEach { quick ->
-                                    AssistChip(onClick = { send(quick) }, label = { Text(quick) })
+                                    AssistChip(onClick = { send(quick) }, label = { Text(quick, maxLines = 1, softWrap = false) })
                                 }
                             }
                             OutlinedTextField(reply, { reply = it }, Modifier.fillMaxWidth(), placeholder = { Text("e.g. exams ho rahe hain") }, singleLine = true)

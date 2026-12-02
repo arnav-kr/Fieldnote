@@ -88,7 +88,7 @@ internal fun DiscoverBody(rows: List<Event>, prefs: SharedPreferences, demo: Boo
     if (d == null) { Caption("Looking through your days…"); return }
     GoalHeader(d, goalText)
     if (d.levers.isNotEmpty()) LeverChart(d)
-    PlanCard(d, prefs)
+    PlanCard(d, prefs, goalText)
     val cards = buildList<@Composable () -> Unit> {
         add { GatewayCard(d.gateways) }
         add { NextDayCard(d.nextDay) }
@@ -156,27 +156,20 @@ private fun LeverChart(d: DiscoverData) {
     }
 }
 
-private fun planFor(l: Lever?, gateway: String?): Pair<String, String> = when {
-    l == null -> "it's 11 pm" to "my phone goes on the charger across the room"
-    l.name.startsWith("Phone after 11") -> "it's 11 pm and I open ${gateway ?: "my phone"}" to "I put it on the charger across the room"
-    l.name.startsWith("Social apps") -> "I wake up" to "social apps stay closed until after breakfast"
-    l.name.startsWith("A short night") -> "I slept under 6 h" to "my phone stays in another room for my first study block"
-    l.name.startsWith("Walking") -> "I finish breakfast" to "I walk for 10 minutes before opening my phone"
-    else -> "it's 11 pm" to "my phone goes on the charger across the room"
-}
 
 /** IF → THEN, built from the strongest habit, with a 5-day try. */
 @Composable
-private fun PlanCard(d: DiscoverData, prefs: SharedPreferences) {
+private fun PlanCard(d: DiscoverData, prefs: SharedPreferences, goalText: String) {
     val lever = d.levers.firstOrNull()
     val gateway = d.gateways.firstOrNull { it.longNights * 2 > it.nights }?.app
-    val (cue, action) = planFor(lever, gateway)
+    val plan = goalPlan(d.goal, lever, gateway, d.byHour?.let { calmestHours(it).first.first }, goalText)
+    val (cue, action) = plan.cue to plan.action
     val key = "plan:$cue→$action"
     var started by remember(key) { mutableStateOf(prefs.getLong(key, 0L)) }
     Surface(shape = RoundedCornerShape(22.dp), color = Panel) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Your plan", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Caption(if (lever != null) "From your strongest pattern: ${lever.name.lowercase()}" else "A starting plan")
+            Caption(plan.kicker)
             Row(Modifier.fillMaxWidth().background(FieldColors.SurfaceHigh, RoundedCornerShape(16.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("IF", Modifier.width(52.dp), color = Muted, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 Text(cue, fontSize = 17.sp)
@@ -186,6 +179,7 @@ private fun PlanCard(d: DiscoverData, prefs: SharedPreferences) {
                 Text("THEN", Modifier.width(52.dp), color = Lilac, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 Text(action, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             }
+            Caption(plan.why)
             if (started == 0L) {
                 Text("Try it for 5 days", Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(Lilac).clickable {
                     started = System.currentTimeMillis(); prefs.edit().putLong(key, started).apply()

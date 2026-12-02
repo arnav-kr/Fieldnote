@@ -72,7 +72,43 @@ class GoalAndSampleTest {
                 val s = normalSummary(rows, goal, yesterday, zone)
                 println("STATE $shift $goal ${s.report.state} ${"%.2f".format(s.report.score)}")
                 assertNotEquals(DriftState.STEADY, s.report.state)
+                if (shift <= 2) assertEquals(DriftState.DRIFTING, s.report.state) // demo day and the two after
             }
         }
+    }
+
+    @Test fun eachGoalGetsItsOwnPlan() {
+        val plans = Goal.entries.map { goalPlan(it, null, null) }
+        assertEquals(3, plans.map { it.cue to it.action }.distinct().size)
+        // Same strongest pattern, different goal: still a different plan.
+        val social = Lever("Social apps in the first 30 min after waking", -40.0, Goal.FOCUS, 120.0, 6, 8, 5)
+        val bySocial = Goal.entries.map { goalPlan(it, social.copy(goal = it), null) }
+        assertEquals(3, bySocial.map { it.action }.distinct().size)
+        assertTrue(bySocial.first { it.cue.isNotBlank() }.why.isNotBlank())
+        // The gateway app is named in the sleep plan.
+        val late = Lever("Phone after 11 pm for 45+ min", -1.2, Goal.SLEEP, 7.0, 5, 9, 5)
+        assertTrue(goalPlan(Goal.SLEEP, late, "Instagram").cue.contains("Instagram"))
+        assertTrue(goalPlan(Goal.SLEEP, late, "Instagram").why.contains("5 days"))
+        // A custom goal uses the closest built-in's plans and quotes the person's words.
+        val mine = "Walk more after college"
+        val p = goalPlan(goalOf(mine), null, null, custom = mine)
+        assertEquals(goalPlan(Goal.MOVE, null, null).action, p.action)
+        assertTrue(p.kicker.contains(mine))
+        // Focus falls back to the calmest hours when there's no lever.
+        assertTrue(goalPlan(Goal.FOCUS, null, null, calmStartHour = 15).cue.contains("3 pm"))
+    }
+
+    @Test fun sampleRestingHeartRateLeavesItsNormalInExamWeek() {
+        val rows = sampleHistory(now, zone)
+        val s = normalSummary(rows, "", LocalDate.of(2026, 12, 1), zone)
+        val hb = heartBaseline(s.days)!!
+        println("HEART normal ${"%.1f".format(hb.normal.mean)}±${"%.1f".format(hb.normal.spread)} latest ${"%.1f".format(hb.latest.bpm)} above ${hb.daysAbove} n=${hb.series.size}")
+        assertTrue(hb.series.size >= 20)
+        assertTrue(hb.normal.mean in 55.0..75.0)
+        assertTrue(hb.latest.above)
+        assertTrue(hb.daysAbove >= 2)
+        // Before exam week the nights sat inside the band.
+        assertTrue(hb.series.dropLast(6).filter { it.normal != null }.count { !it.above } >= 8)
+        assertTrue(s.report.signals.any { it.signal == Signal.RESTING_HR })
     }
 }

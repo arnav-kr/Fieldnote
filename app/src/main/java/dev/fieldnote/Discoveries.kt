@@ -222,3 +222,60 @@ fun customGoalNote(text: String): String = when (goalOf(text)) {
     Goal.MOVE -> "Momo follows this through your steps and active days."
     Goal.FOCUS -> "Momo follows this through phone unlocks and calm hours."
 }
+
+/* ---------------------------------------------------------------- goal plans (IF → THEN) */
+
+/** One IF → THEN plan: the cue, the action, why it fits (from the person's own pattern) and a heading line. */
+data class GoalPlan(val cue: String, val action: String, val why: String, val kicker: String)
+
+/**
+ * Hand-written plans for each goal, picked by the goal's strongest pattern in the person's data. A goal written in
+ * their own words uses the closest built-in goal's plans and is quoted in the heading.
+ */
+fun goalPlan(goal: Goal, lever: Lever?, gateway: String?, calmStartHour: Int? = null, custom: String = ""): GoalPlan {
+    val name = lever?.name.orEmpty()
+    val seen = lever?.let { "Seen on ${it.withDays} days: ${it.amount}." }.orEmpty()
+    val app = gateway ?: "my phone"
+    val (cue, action, why) = when (goal) {
+        Goal.SLEEP -> when {
+            name.startsWith("Phone after 11") -> Triple("it's 11 pm and I open $app", "it goes on the charger across the room and I read for 10 minutes",
+                "Your late phone nights cost you sleep. $seen")
+            name.startsWith("Walking") -> Triple("I get home from college", "I walk for 15 minutes before dinner",
+                "Your walking days come with better nights. $seen")
+            name.startsWith("Social apps") -> Triple("it's 10:30 pm", "I set tomorrow's alarm and leave my phone outside the bedroom",
+                "Mornings that start on social apps follow shorter nights. $seen")
+            else -> Triple("it's 11:15 pm", "lights off, phone face down across the room", "A fixed wind-down time is the simplest way to protect sleep.")
+        }
+        Goal.MOVE -> when {
+            name.startsWith("Walking") -> Triple("I finish breakfast", "I walk the long way to the bus stop, about 10 minutes",
+                "Your early-walk days end with more steps overall. $seen")
+            name.startsWith("A short night") -> Triple("I slept under 6 hours", "I skip the heavy workout but still walk to lunch and back",
+                "After short nights your steps drop. A small walk keeps the streak. $seen")
+            name.startsWith("Phone after 11") -> Triple("I was on my phone past 11 last night", "I go for a 15-minute walk before my first class",
+                "Late phone nights come with fewer steps the next day. $seen")
+            name.startsWith("Social apps") -> Triple("I wake up", "I walk for 10 minutes before I open social apps",
+                "Mornings that start with scrolling come with fewer steps. $seen")
+            else -> Triple("classes end for the day", "I walk to the gym or take a 20-minute walk before heading home",
+                "Your gym days are your highest-step days.")
+        }
+        Goal.FOCUS -> when {
+            name.startsWith("Social apps") -> Triple("I wake up", "social apps stay closed until after breakfast",
+                "Mornings that start on social apps come with more unlocks all day. $seen")
+            name.startsWith("Phone after 11") -> Triple("it's 11 pm", "my phone charges outside my room, so tomorrow starts calmer",
+                "Late phone nights come with more unlocks the next day. $seen")
+            name.startsWith("A short night") -> Triple("I slept under 6 hours", "my phone stays in my bag for the first class",
+                "After short nights you reach for your phone more. $seen")
+            name.startsWith("Walking") -> Triple("I'm about to start studying", "I walk for 10 minutes first, phone in my pocket",
+                "Days with an early walk come with fewer unlocks. $seen")
+            calmStartHour != null -> Triple("it's ${hourText(calmStartHour)}", "I do my hardest work with my phone face down",
+                "That's when your phone is naturally quietest.")
+            else -> Triple("I sit down to study", "my phone goes face down in another room for 45 minutes", "Out of sight is the easiest way to fewer unlocks.")
+        }
+    }
+    val kicker = when {
+        isCustomGoal(custom) -> "For your goal “${custom.trim()}”"
+        lever != null -> "From your strongest pattern: ${lever.name.lowercase()}"
+        else -> when (goal) { Goal.SLEEP -> "A starting plan for better sleep"; Goal.MOVE -> "A starting plan to move more"; Goal.FOCUS -> "A starting plan for focus" }
+    }
+    return GoalPlan(cue, action, why.trim(), kicker)
+}

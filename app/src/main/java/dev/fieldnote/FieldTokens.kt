@@ -186,7 +186,7 @@ internal fun FieldPrimaryButton(text: String, onClick: () -> Unit, modifier: Mod
 @Composable
 internal fun FieldPill(text: String, color: Color, modifier: Modifier = Modifier) {
     Surface(modifier, shape = FieldShapes.Pill, color = color.copy(alpha = .14f), contentColor = color) {
-        Text(text, Modifier.padding(horizontal = 10.dp, vertical = 4.dp), style = FieldType.meta())
+        Text(text, Modifier.padding(horizontal = 10.dp, vertical = 4.dp), style = FieldType.meta(), maxLines = 1, softWrap = false)
     }
 }
 
