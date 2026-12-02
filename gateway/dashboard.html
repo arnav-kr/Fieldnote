@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fieldnote · Live observability</title>
+<style>
+:root{--bg:#0b0d14;--card:#141826;--line:#232a3d;--text:#e8ebf5;--mute:#8a93ad;--accent:#7c6cff;--ok:#2fd27b;--bad:#ff5d73;--warn:#ffb347;--p95:#ff9f43}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{display:flex;align-items:center;gap:14px;padding:18px 28px;border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(11,13,20,.92);backdrop-filter:blur(8px);z-index:2}
+.logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#7c6cff,#ff7a59);display:grid;place-items:center;font-weight:800}
+h1{font-size:18px;margin:0}h1 small{display:block;font-weight:400;color:var(--mute);font-size:12px}
+.live{margin-left:auto;display:flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);font-weight:700;letter-spacing:.08em;font-size:12px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--bad)}.live.on .dot{background:var(--ok);animation:pulse 1.4s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(47,210,123,.6)}70%{box-shadow:0 0 0 9px rgba(47,210,123,0)}100%{box-shadow:0 0 0 0 rgba(47,210,123,0)}}
+main{padding:22px 28px;max-width:1400px;margin:auto}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.kpi .label{color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+.kpi .value{font-size:32px;font-weight:750;margin-top:4px;transition:color .4s}.kpi .sub{color:var(--mute);font-size:12px;margin-top:2px}
+.kpi.flash .value{color:var(--accent)}
+.grid{display:grid;grid-template-columns:2fr 1fr;gap:14px;margin-top:14px}@media(max-width:1000px){.grid{grid-template-columns:1fr}}
+h2{font-size:14px;margin:0 0 10px;color:var(--mute);font-weight:600;display:flex;gap:10px;align-items:center}
+h2 .legend{margin-left:auto;font-weight:400;font-size:12px}.sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin:0 4px 0 10px;vertical-align:-1px}
+svg{width:100%;display:block}table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line)}
+th{color:var(--mute);font-weight:500;font-size:12px}td.n{text-align:right;font-variant-numeric:tabular-nums}th.n{text-align:right}
+.tag{font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid var(--line);color:var(--mute)}.tag.app{color:#b9b0ff;border-color:#3b3570}
+.log{max-height:360px;overflow:auto;font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace}
+.log div{display:grid;grid-template-columns:78px 52px 1fr 70px 110px;gap:8px;padding:2px 4px;border-radius:6px}.log div.new{animation:hl 1.6s}
+@keyframes hl{from{background:rgba(124,108,255,.25)}to{background:transparent}}
+.s2{color:var(--ok)}.s4,.s5{color:var(--bad)}.mute{color:var(--mute)}
+.actions{display:flex;flex-wrap:wrap;gap:8px}.actions button{background:#1d2335;color:var(--text);border:1px solid var(--line);padding:8px 12px;border-radius:10px;cursor:pointer;font:inherit}
+.actions button:hover{border-color:var(--accent)}footer{color:var(--mute);font-size:12px;padding:6px 28px 26px;max-width:1400px;margin:auto}
+a{color:#a99fff}
+</style></head><body>
+<header><div class="logo">F</div><h1>Fieldnote observability<small>Remote MCP gateway + Android app telemetry · real requests only</small></h1>
+<div class="live" id="live"><span class="dot"></span><span id="liveText">CONNECTING</span></div></header>
+<main>
+<section class="kpis">
+ <div class="card kpi" id="k-rpm"><div class="label">Requests / min</div><div class="value">–</div><div class="sub">last 60 seconds</div></div>
+ <div class="card kpi" id="k-total"><div class="label">Total requests</div><div class="value">–</div><div class="sub">since collector start</div></div>
+ <div class="card kpi" id="k-err"><div class="label">Failed requests</div><div class="value">–</div><div class="sub">–</div></div>
+ <div class="card kpi" id="k-rate"><div class="label">Error rate</div><div class="value">–</div><div class="sub">last 5 minutes</div></div>
+ <div class="card kpi" id="k-avg"><div class="label">Avg latency</div><div class="value">–</div><div class="sub">last 5 minutes</div></div>
+ <div class="card kpi" id="k-p95"><div class="label">P95 latency</div><div class="value">–</div><div class="sub">–</div></div>
+ <div class="card kpi" id="k-dev"><div class="label">Active devices</div><div class="value">–</div><div class="sub">seen in last 5 min</div></div>
+</section>
+<section class="grid">
+ <div class="card"><h2>Requests per minute · last 30 min<span class="legend"><span class="sw" style="background:var(--accent)"></span>ok<span class="sw" style="background:var(--bad)"></span>failed</span></h2><svg id="rpm" viewBox="0 0 800 200" preserveAspectRatio="none"></svg></div>
+ <div class="card"><h2>Active devices</h2><table><thead><tr><th>Device</th><th>Source</th><th class="n">Last seen</th></tr></thead><tbody id="devices"></tbody></table></div>
+</section>
+<section class="grid">
+ <div class="card"><h2>Latency per minute (ms)<span class="legend"><span class="sw" style="background:#4cc9f0"></span>avg<span class="sw" style="background:var(--p95)"></span>P95</span></h2><svg id="lat" viewBox="0 0 800 200" preserveAspectRatio="none"></svg></div>
+ <div class="card"><h2>Send a real request</h2><div class="actions">
+  <button data-go="meta">GET OAuth metadata (200)</button><button data-go="unauth">POST /mcp without token (401)</button>
+  <button data-go="missing">POST unknown route (404)</button><button data-go="method">GET /mcp (405)</button></div>
+  <p class="mute" style="font-size:12px">Each button sends a real HTTP request through the gateway from your browser. App actions arrive via <code>POST /v1/events</code>.</p></div>
+</section>
+<section class="grid">
+ <div class="card"><h2>Live request log</h2><div class="log" id="log"></div></div>
+ <div class="card"><h2>By endpoint / action · 30 min</h2><table><thead><tr><th>Endpoint</th><th class="n">Req</th><th class="n">Err</th><th class="n">Avg</th><th class="n">P95</th></tr></thead><tbody id="eps"></tbody></table></div>
+</section>
+</main>
+<footer>Data: <a href="/api/stats">/api/stats</a> · Prometheus: <a href="/metrics">/metrics</a> · Stream: server-sent events on /api/stream · <span id="up"></span></footer>
+<script>
+const $=id=>document.getElementById(id), fmt=n=>n>=1000?(n/1000).toFixed(2)+' s':Math.round(n)+' ms';
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ago=t=>{const s=Math.max(0,Math.round((Date.now()-t)/1000));return s<60?s+'s ago':Math.floor(s/60)+'m ago'};
+const last={};let seen=new Set();
+function kpi(id,v,sub){const el=$(id),val=el.querySelector('.value');if(val.textContent!==String(v)&&last[id]!==undefined){el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),700)}last[id]=v;val.textContent=v;if(sub!==undefined)el.querySelector('.sub').textContent=sub}
+function bars(b){const W=800,H=200,P=22,max=Math.max(1,...b.map(x=>x.requests)),w=(W-P)/b.length;let g='';
+ for(let i=0;i<=4;i++){const y=H-P-(H-P-8)*i/4;g+=`<line x1="${P}" x2="${W}" y1="${y}" y2="${y}" stroke="#232a3d"/><text x="0" y="${y+4}" fill="#8a93ad" font-size="10">${Math.round(max*i/4)}</text>`}
+ b.forEach((x,i)=>{const h=(H-P-8)*x.requests/max,he=(H-P-8)*x.errors/max,X=P+i*w+2;g+=`<rect x="${X}" y="${H-P-h}" width="${w-4}" height="${h-he}" rx="3" fill="#7c6cff"><title>${new Date(x.minute).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}: ${x.requests} req, ${x.errors} failed</title></rect><rect x="${X}" y="${H-P-he}" width="${w-4}" height="${he}" rx="2" fill="#ff5d73"/>`;
+  if(i%5==4)g+=`<text x="${X}" y="${H-6}" fill="#8a93ad" font-size="10">${new Date(x.minute).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</text>`});$('rpm').innerHTML=g}
+function lines(b){const W=800,H=200,P=30,max=Math.max(10,...b.map(x=>x.p95Ms)),w=(W-P)/(b.length-1);let g='';
+ for(let i=0;i<=4;i++){const y=H-20-(H-28)*i/4;g+=`<line x1="${P}" x2="${W}" y1="${y}" y2="${y}" stroke="#232a3d"/><text x="0" y="${y+4}" fill="#8a93ad" font-size="10">${Math.round(max*i/4)}</text>`}
+ const path=k=>b.map((x,i)=>`${i?'L':'M'}${P+i*w},${H-20-(H-28)*x[k]/max}`).join('');
+ g+=`<path d="${path('avgMs')}" fill="none" stroke="#4cc9f0" stroke-width="2.5"/><path d="${path('p95Ms')}" fill="none" stroke="#ff9f43" stroke-width="2.5" stroke-dasharray="6 4"/>`;$('lat').innerHTML=g}
+function render(s){
+ kpi('k-rpm',s.requestsPerMinute);kpi('k-total',s.totals.requests);kpi('k-err',s.totals.errors,`${s.lastFiveMinutes.errors} in last 5 min · ${s.totals.errorRate}% all-time`);
+ kpi('k-rate',s.lastFiveMinutes.errorRate+'%');kpi('k-avg',fmt(s.lastFiveMinutes.avgMs));kpi('k-p95',fmt(s.lastFiveMinutes.p95Ms),`P99 ${fmt(s.lastFiveMinutes.p99Ms)} · last 5 min`);kpi('k-dev',s.activeDevices);
+ $('k-rate').querySelector('.value').style.color=s.lastFiveMinutes.errorRate>20?'var(--bad)':s.lastFiveMinutes.errorRate>5?'var(--warn)':'';
+ bars(s.buckets);lines(s.buckets);
+ $('devices').innerHTML=s.devices.map(d=>`<tr><td>${esc(d.device)}</td><td><span class="tag ${d.source}">${d.source}</span></td><td class="n">${ago(d.lastSeen)}</td></tr>`).join('')||'<tr><td colspan=3 class=mute>No devices in the last 5 minutes</td></tr>';
+ $('eps').innerHTML=s.endpoints.map(e=>`<tr><td>${esc(e.endpoint)} <span class="tag ${e.source}">${e.source}</span></td><td class="n">${e.requests}</td><td class="n ${e.errors?'s5':''}">${e.errors}</td><td class="n">${fmt(e.avgMs)}</td><td class="n">${fmt(e.p95Ms)}</td></tr>`).join('')||'<tr><td colspan=5 class=mute>Waiting for traffic…</td></tr>';
+ const fresh=new Set();$('log').innerHTML=s.recent.map(r=>{const k=r.ts+r.endpoint+r.device+r.ms;fresh.add(k);const c=r.failed?'s5':'s2';
+  return `<div class="${seen.size&&!seen.has(k)?'new':''}"><span class="mute">${new Date(r.ts).toLocaleTimeString()}</span><span class="${c}">${r.status||(r.failed?'ERR':'OK')}</span><span>${esc(r.endpoint)}${r.detail?' <span class=mute>· '+esc(r.detail)+'</span>':''}</span><span>${fmt(r.ms)}</span><span class="mute">${esc(r.device)}</span></div>`}).join('')||'<span class=mute>Waiting for traffic…</span>';seen=fresh;
+ $('up').textContent='Collector up since '+new Date(s.startedAt).toLocaleString()+' · updated '+new Date(s.now).toLocaleTimeString()}
+function connect(){const es=new EventSource('/api/stream');es.onopen=()=>{$('live').classList.add('on');$('liveText').textContent='LIVE'};
+ es.onmessage=e=>render(JSON.parse(e.data));es.onerror=()=>{$('live').classList.remove('on');$('liveText').textContent='RECONNECTING'}}
+connect();
+const go={meta:()=>fetch('/.well-known/oauth-protected-resource/mcp'),unauth:()=>fetch('/mcp',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"jsonrpc":"2.0","id":1,"method":"tools/list"}'}),
+ missing:()=>fetch('/does-not-exist',{method:'POST'}),method:()=>fetch('/mcp')};
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go[b.dataset.go]());
+</script></body></html>
